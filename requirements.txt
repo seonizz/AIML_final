@@ -1,0 +1,11 @@
+# Python 3.10
+# 설치: pip install -r requirements.txt
+torch==2.8.0                # 모델 학습·추론
+mediapipe==0.10.21          # 영상 → 3D 키포인트 (p1, p5 --video 에서만 필요)
+opencv-python==4.11.0.86    # 영상 읽기·쓰기
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.15.3               # 후처리 (Savitzky-Golay)
+matplotlib==3.10.7          # 그림
+scikit-learn==1.7.2         # 지표, 교차검증 분할
+tabulate==0.9.0             # 표를 마크다운으로 저장
