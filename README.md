@@ -1,8 +1,23 @@
-# 영상 기반 행동 인식 (AI·머신러닝 기말 프로젝트)
+# Stat Trainer: 운동 동작의 종류와 수행 품질 분류 (AI·머신러닝 기말 프로젝트)
 
-직접 촬영한 영상에서 MediaPipe 3D 키포인트(관절 33개 × 좌표 3개)를 뽑고, 30프레임 길이의 키포인트 시퀀스로 행동 클래스를 분류한다.
-클래스는 `data/raw_keypoints/` 아래의 폴더 이름이다. 클래스를 바꾸거나 늘릴 때 코드는 고치지 않는다.
+운동을 하면 캐릭터의 능력치가 오르는 육성 게임을 가정한다. 대충 한 동작까지 횟수로 인정하면 능력치가 부풀려지므로,
+**어떤 운동을 했는지**와 **제대로 했는지**를 함께 판정해야 한다. 이 프로젝트는 직접 촬영한 영상에서 MediaPipe 3D 키포인트
+(관절 33개 × 좌표 3개)를 뽑아, 30프레임 길이의 키포인트 시퀀스를 아래 6개 클래스로 분류한다.
 
+| 클래스 | 동작 | 기준 (키포인트에서 잰 값) | 능력치 |
+|---|---|---|---|
+| `squat_ok` | 스쿼트, 허벅지가 바닥과 평행할 때까지 | 무릎 굽힘 90° 이상 | HP, 방어 |
+| `squat_half` | 스쿼트, 절반만 앉기 | 무릎 굽힘 70° 이하 | 인정 안 함 |
+| `lunge_ok` | 제자리 런지, 뒷무릎이 바닥 가까이 | 무릎 굽힘 80° 이상 | 공격, 특수공격 |
+| `lunge_half` | 제자리 런지, 살짝만 굽히기 | 무릎 굽힘 55° 이하 | 인정 안 함 |
+| `jack_ok` | 팔 벌려 뛰기, 손이 머리 위에서 만남 | 손목 높이 0.9 이상 | 스피드, 특수방어 |
+| `jack_half` | 팔 벌려 뛰기, 팔을 어깨 높이까지만 | 손목 높이 0.3 이하 | 인정 안 함 |
+
+같은 운동의 `_ok` 와 `_half` 는 움직임의 크기만 다르다. 운동 종류는 자세가 크게 달라 구분하기 쉽고, 수행 품질은 어렵다.
+무릎 굽힘은 한 반복에서 가장 많이 굽은 각도이고, 손목 높이는 (손목 높이 − 어깨 높이) / 몸통 길이의 한 반복 최댓값이다.
+촬영 방법과 라벨 기준의 자세한 내용은 [`data/README.md`](data/README.md) 에 있다.
+
+클래스는 `data/raw_keypoints/` 아래의 폴더 이름에서 읽는다.
 이 레포에는 원본 영상이 없고 키포인트 파일만 있다. 아래 명령은 키포인트에서 시작해 같은 결과를 다시 만든다.
 
 ## 1. 환경과 설치
@@ -23,6 +38,7 @@ python scripts/run_baseline.py
 
 ```bash
 python scripts/p1_2_post_process.py    # 키포인트 후처리, 영상별 품질 표
+python scripts/check_labels.py         # 라벨 기준 확인 (학습 결과에는 영향 없음)
 python scripts/p2_build_dataset.py     # 영상 단위 train/val 분할, (N, 30, 99) 데이터셋
 python scripts/p3_train.py             # 제공 베이스라인 MLP 학습 -> checkpoints/baseline_mlp.pth
 python scripts/p4_evaluate.py          # 학습에 쓰지 않은 테스트 영상 평가
@@ -96,6 +112,7 @@ scripts/                   위 표의 스크립트
   run_baseline.py          1~5 단계를 한 번에 실행하고 README 의 결과 요약을 갱신
   run_experiments.py       experiments.py 의 실험을 영상 단위 교차검증과 시드 반복으로 비교
   analyze_errors.py        오답 분석 (헷갈린 쌍, 조건별 정확도, 틀린 구간)
+  check_labels.py          영상마다 라벨 기준에 맞게 찍혔는지 확인 (무릎 굽힘, 손목 높이)
   update_readme.py         results/ 의 수치로 README 결과 요약을 다시 씀
   freeze_requirements.py   실행 환경의 패키지 버전을 requirements.txt 에 기록
   make_upload_folder.py    깃허브 웹 업로드용 폴더 만들기 (영상 제외)
