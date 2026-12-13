@@ -6,6 +6,7 @@
 순서
   1) p1_extract_keypoints.py   영상 → 키포인트 (영상 폴더가 있을 때만. 키포인트만 받은 사람은 건너뛴다)
   2) p1_2_post_process.py      키포인트 후처리, 영상별 품질 표
+     check_labels.py           영상마다 라벨 기준(무릎 각도, 손목 높이)에 맞는지 확인
   3) p2_build_dataset.py       영상 단위 train/val 분할, 윈도우 데이터셋
   4) p3_train.py               제공 베이스라인 MLP 학습 → 학습 곡선, 검증 혼동 행렬
   5) p4_evaluate.py            테스트 영상 평가 → 테스트 혼동 행렬 (test_keypoints 가 있을 때만)
@@ -48,6 +49,9 @@ def main():
     else:
         print("영상 폴더가 비어 있어 키포인트 추출(p1)은 건너뜁니다.")
     run("p1_2_post_process.py", *dr)
+    config.set_data_root(a.data_root)
+    if set(config.CLASSES) & set(config.LABEL_RULES):
+        run("check_labels.py", *dr)                # 라벨 기준 확인 (기준 밖 영상이 있어도 멈추지 않고 알려 주기만 한다)
     run("p2_build_dataset.py", *dr)
     run("p3_train.py", *dr)
     if has_files(root / "test_keypoints", {".npz", ".npy"}):
