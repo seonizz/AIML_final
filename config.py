@@ -87,3 +87,21 @@ def set_data_root(path) -> Path:
         RESULT_DIR = ROOT / f"results_{DATA_ROOT.name}"
     CLASSES = find_classes(DATA_ROOT)
     return DATA_ROOT
+
+
+# ── 라벨 기준 (scripts/check_labels.py 가 영상마다 확인) ─────────────────────────
+# 운동마다 '제대로 한 반복(_ok)'과 '대충 한 반복(_half)'을 나눈다. 기준은 키포인트에서 잰 값이다.
+#   knee      한 반복에서 무릎이 가장 많이 굽은 각도(도). 서 있으면 0, 깊이 앉을수록 커진다. 좌우 중 큰 쪽
+#   wrist_up  한 반복에서 손목이 어깨보다 가장 높이 올라간 높이 / 몸통 길이. 양 손목 평균. 0 = 어깨 높이
+# (측정값, 비교, 기준값). 두 기준 사이에 걸친 영상은 어느 쪽도 아니므로 다시 찍거나 제외한다.
+# 첫 촬영에서 잰 값으로 확정한 뒤에는 바꾸지 않는다.
+LABEL_RULES = {
+    "squat_ok":   ("knee", ">=", 90.0),
+    "squat_half": ("knee", "<=", 70.0),
+    "lunge_ok":   ("knee", ">=", 80.0),
+    "lunge_half": ("knee", "<=", 55.0),
+    "jack_ok":    ("wrist_up", ">=", 0.9),
+    "jack_half":  ("wrist_up", "<=", 0.3),
+}
+# 인정된 반복(_ok)이 올려 주는 능력치. 데모 화면 표시에만 쓰며 분류에는 영향이 없다.
+STATS = {"squat": ("HP", "DEF"), "lunge": ("ATK", "SP.ATK"), "jack": ("SPD", "SP.DEF")}
