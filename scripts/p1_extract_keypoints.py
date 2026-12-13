@@ -19,6 +19,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
+from har import postprocess as pp  # noqa: E402
 from har.io import parse_name, save_keypoints  # noqa: E402
 from har.pose import PoseReader  # noqa: E402
 
@@ -26,28 +27,41 @@ VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".m4v"}
 BODY = list(range(11, 33))                # 얼굴(0~10)을 뺀 몸 관절
 
 
-def extract(video: Path, out: Path, complexity: int) -> dict:
+def extract(video: Path, out: Path, complexity: int, trim: bool = True) -> dict:
     reader = PoseReader(video, complexity=complexity)
     worlds, vises, images = [], [], []
     for _, world, vis, img_xy in reader:
         worlds.append(world)
         vises.append(vis)
         images.append(img_xy)
-    detected = [v for v in vises if v is not None]
-    if not detected:
+    if not any(v is not None for v in vises):
         raise RuntimeError("포즈가 한 프레임도 검출되지 않음")
+    total = len(worlds)
+    start, end = 0, total
+    if trim:                                   # 자리로 걸어가는 장면, 끄러 오는 장면을 잘라 낸다
+        seq = np.full((total, 33, 3), np.nan)
+        img = np.full((total, 33, 2), np.nan)
+        for t in range(total):
+            if worlds[t] is not None:
+                seq[t], img[t] = worlds[t], images[t]
+        start, end = pp.stay_range(seq, img, {"fps": reader.fps, "width": reader.width, "height": reader.height})
+        worlds, vises, images = worlds[start:end], vises[start:end], images[start:end]
+    detected = [v for v in vises if v is not None]
     out.parent.mkdir(parents=True, exist_ok=True)
     save_keypoints(out, worlds, vises, images, fps=reader.fps, width=reader.width, height=reader.height)
     return {"src_fps": round(reader.src_fps, 2), "frame_step": reader.step, "frames": len(worlds),
             "seconds": round(len(worlds) / reader.fps, 1), "detect_rate": round(len(detected) / len(worlds), 3),
             "body_vis": round(float(np.mean([v[BODY].mean() for v in detected])), 3),   # 몸 관절 평균 visibility
-            "width": reader.width, "height": reader.height, "rotation": reader.rotation}
+            "width": reader.width, "height": reader.height, "rotation": reader.rotation,
+            "video_seconds": round(total / reader.fps, 1),                              # 자르기 전 길이
+            "trim_start_s": round(start / reader.fps, 1), "trim_end_s": round((total - end) / reader.fps, 1)}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=str(config.DATA_ROOT))
     ap.add_argument("--force", action="store_true", help="이미 뽑은 영상도 다시 뽑는다")
+    ap.add_argument("--no-trim", action="store_true", help="영상 앞뒤(걸어 들어오고 나가는 장면)를 자르지 않는다")
     ap.add_argument("--complexity", type=int, default=config.POSE_COMPLEXITY, choices=[0, 1, 2])
     a = ap.parse_args()
     root = config.set_data_root(a.data_root)
@@ -64,7 +78,7 @@ def main():
                 if out.exists() and not a.force:
                     continue
                 try:
-                    info = extract(video, out, a.complexity)
+                    info = extract(video, out, a.complexity, trim=not a.no_trim)
                 except (RuntimeError, FileNotFoundError) as e:
                     print(f"  [실패] {vid}: {e}")
                     n_fail += 1
@@ -76,7 +90,8 @@ def main():
                     flag = "   <- 검출률 낮음: 전신이 화면에 들어왔는지 확인"
                 elif info["body_vis"] < 0.5:
                     flag = "   <- 몸 관절 visibility 낮음: 몸이 가려졌거나 일부만 찍혔는지 확인"
-                print(f"{vid}: {info['frames']}프레임 ({info['seconds']}초, 원본 {info['src_fps']}fps), "
+                print(f"{vid}: {info['frames']}프레임 ({info['seconds']}초, 원본 {info['src_fps']}fps, "
+                      f"앞 {info['trim_start_s']}초·뒤 {info['trim_end_s']}초 잘라 냄), "
                       f"검출률 {info['detect_rate']:.1%}{flag}")
                 if info["frames"] < config.SEQ_LENGTH:
                     short.append(vid)
