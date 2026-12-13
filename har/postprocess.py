@@ -224,3 +224,37 @@ def quality(seq, fps):
     return {"jitter": float(np.nanmean(np.linalg.norm(a, axis=2))),
             "spikes": int(np.nansum(np.linalg.norm(v, axis=2) > SPEED_LIMIT)),
             "bone_cv": float(np.nanmean(np.nanstd(bl, 0) / np.nanmean(bl, 0)) * 100)}
+
+
+# ── 촬영 앞뒤 자르기 ──────────────────────────────────────────────────────────
+def stay_range(seq, img, meta, lo=0.6, hi=1.3, gap_s=0.3):
+    """혼자 촬영하면 녹화를 누르고 자리로 걸어가는 장면과 끄러 오는 장면이 영상 앞뒤에 들어간다.
+    제자리에서 동작하는 구간 [start, end) 만 찾는다. (프레임 번호, 미검출 프레임 포함 기준)
+
+    판단 기준
+      화면 축척 = (화면에서 잰 뼈 길이의 합, 픽셀) / (3D 좌표로 잰 뼈 길이의 합, 미터). 카메라에 다가오면 커진다.
+      축척이 영상 중앙값의 lo ~ hi 배 안에 있고 발이 화면 안에 있는 프레임을 '제자리'로 본다.
+      깊이 앉으면 화면에 보이는 뼈 길이가 줄어 축척이 내려가므로 아래쪽 한계는 넉넉히 둔다.
+      gap_s 초 이하로 끊긴 것은 이어 붙이고, 가장 긴 구간 하나를 고른다.
+    """
+    if img is None:
+        return 0, len(seq)
+    px = img * [meta["width"], meta["height"]]
+    num = sum(np.linalg.norm(px[:, i] - px[:, j], axis=1) for i, j in BONES)
+    den = sum(np.linalg.norm(seq[:, i] - seq[:, j], axis=1) for i, j in BONES)
+    scale = num / den
+    if np.isnan(scale).all():
+        return 0, len(seq)
+    med = np.nanmedian(scale)
+    with np.errstate(invalid="ignore"):
+        feet_in = np.nan_to_num(np.max(np.nan_to_num(img[:, 27:33, 1], nan=9.0), axis=1), nan=9.0) <= 1.02
+        ok = (scale > lo * med) & (scale < hi * med) & feet_in
+    gap = int(gap_s * meta["fps"])
+    best, start, last = (0, 0), None, None
+    for t in np.flatnonzero(ok):
+        if start is None or t - last > gap:
+            start = t
+        last = t
+        if last + 1 - start > best[1] - best[0]:
+            best = (start, last + 1)
+    return (int(best[0]), int(best[1])) if best[1] > best[0] else (0, len(seq))
