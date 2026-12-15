@@ -4,6 +4,7 @@
   raw   : MediaPipe world 좌표 그대로 (99차원)      ← 제공 베이스라인의 입력
   norm  : 몸 크기와 카메라 방향을 제거한 좌표 (99차원)
   angle : 하체·상체 기울기를 직접 나타내는 관절 각도·비율 (9차원). 스쿼트처럼 하체를 굽히는 동작을 염두에 둔 값
+  arm   : 팔이 올라간 정도를 나타내는 손목 높이·위팔 각도·팔꿈치 굽힘 (6차원)
   vel   : 앞에서 고른 특징의 프레임 간 변화량 (차원 2배)
 
 모든 계산은 윈도우 안에서만 한다. 학습할 때와 실시간 추론할 때 같은 함수가 같은 입력 단위(윈도우)를
@@ -13,6 +14,8 @@ import numpy as np
 
 # MediaPipe Pose 관절 번호
 L_SH, R_SH = 11, 12
+L_ELB, R_ELB = 13, 14
+L_WR, R_WR = 15, 16
 L_HIP, R_HIP = 23, 24
 L_KNEE, R_KNEE = 25, 26
 L_ANK, R_ANK = 27, 28
@@ -89,6 +92,27 @@ def joint_angles(w: np.ndarray) -> np.ndarray:
     return np.stack(feats, axis=-1).astype(np.float32)
 
 
+def arm_features(w: np.ndarray) -> np.ndarray:
+    """팔이 얼마나 올라갔는지를 나타내는 6개 값. (N, L, 33, 3) → (N, L, 6)
+
+    angle 특징 9개는 전부 하체와 몸통이라 팔 벌려 뛰기의 팔 높이를 담지 못한다.
+      wrist_up  : (손목 높이 − 어깨 높이) / 몸통 길이. 0 이면 어깨 높이, 팔을 내리면 음수   (좌, 우)
+      arm_raise : 위팔(어깨→팔꿈치)이 아래 방향에서 벌어진 각. 팔을 내리면 0, 수평이면 π/2, 머리 위면 π에 가까움 (좌, 우)
+      elbow_flex: 팔꿈치 굽힘 = π − (어깨-팔꿈치-손목 각)   (좌, 우)
+    """
+    P = lambda i: w[:, :, i]
+    down = np.array([0.0, -1.0, 0.0], dtype=np.float32)
+    torso = np.median(_norm((P(L_SH) + P(R_SH)) / 2 - (P(L_HIP) + P(R_HIP)) / 2), axis=1, keepdims=True)   # (N, 1)
+    feats = []
+    for sh, el, wr in ((L_SH, L_ELB, L_WR), (R_SH, R_ELB, R_WR)):
+        feats.append((P(wr)[..., 1] - P(sh)[..., 1]) / (torso + _EPS))
+    for sh, el, wr in ((L_SH, L_ELB, L_WR), (R_SH, R_ELB, R_WR)):
+        feats.append(_angle_between(P(el) - P(sh), down))
+    for sh, el, wr in ((L_SH, L_ELB, L_WR), (R_SH, R_ELB, R_WR)):
+        feats.append(np.pi - _angle_between(P(sh) - P(el), P(wr) - P(el)))
+    return np.stack(feats, axis=-1).astype(np.float32)
+
+
 def velocity(f: np.ndarray) -> np.ndarray:
     """프레임 간 차분. (N, L, D) → (N, L, D). 첫 프레임은 이전 값이 없으므로 0."""
     v = np.zeros_like(f)
@@ -99,7 +123,7 @@ def velocity(f: np.ndarray) -> np.ndarray:
 def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
     """spec 문자열에 따라 특징을 이어 붙인다. (N, L, 33, 3) → (N, L, D)"""
     parts = spec.split("+")
-    unknown = set(parts) - {"raw", "norm", "angle", "vel"}
+    unknown = set(parts) - {"raw", "norm", "angle", "arm", "vel"}
     if unknown:
         raise ValueError(f"알 수 없는 특징: {unknown}")
     N, L = w.shape[:2]
@@ -110,8 +134,10 @@ def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
         blocks.append(normalize(w).reshape(N, L, 99))
     if "angle" in parts:
         blocks.append(joint_angles(w))
+    if "arm" in parts:
+        blocks.append(arm_features(w))
     if not blocks:
-        raise ValueError("raw / norm / angle 중 하나는 있어야 한다")
+        raise ValueError("raw / norm / angle / arm 중 하나는 있어야 한다")
     f = np.concatenate(blocks, axis=-1)
     if "vel" in parts:
         f = np.concatenate([f, velocity(f)], axis=-1)
