@@ -2,7 +2,7 @@
   "model": "mlp",
   "features": "raw",
   "keypoints": "clean",
-  "best_epoch": 12,
+  "best_epoch": 5,
   "classes": [
     "jack_half",
     "jack_ok",
@@ -11,106 +11,107 @@
     "squat_half",
     "squat_ok"
   ],
-  "n_videos": 6,
-  "n_windows": 109,
-  "win_acc": 0.5137614678899083,
-  "win_f1": 0.46656505038543394,
-  "vid_acc": 0.6666666666666666,
-  "vid_f1": 0.5555555555555555,
+  "n_videos": 7,
+  "n_windows": 198,
+  "win_acc": 0.6161616161616161,
+  "win_f1": 0.4660915171784737,
+  "vid_acc": 0.5714285714285714,
+  "vid_f1": 0.35555555555555557,
   "per_class": {
     "jack_half": {
       "precision": 1.0,
-      "recall": 0.5,
-      "f1": 0.6666666666666666,
-      "support": 8
+      "recall": 0.21212121212121213,
+      "f1": 0.35,
+      "support": 33
     },
     "jack_ok": {
-      "precision": 0.8333333333333334,
-      "recall": 0.7142857142857143,
-      "f1": 0.7692307692307693,
-      "support": 7
+      "precision": 0.6610169491525424,
+      "recall": 0.9512195121951219,
+      "f1": 0.78,
+      "support": 41
     },
     "lunge_half": {
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "support": 16
+      "support": 17
     },
     "lunge_ok": {
-      "precision": 0.43636363636363634,
+      "precision": 0.6067415730337079,
       "recall": 1.0,
-      "f1": 0.6075949367088608,
-      "support": 24
+      "f1": 0.7552447552447552,
+      "support": 54
     },
     "squat_half": {
-      "precision": 0.3333333333333333,
-      "recall": 0.08,
-      "f1": 0.12903225806451613,
+      "precision": 0.42857142857142855,
+      "recall": 0.36,
+      "f1": 0.391304347826087,
       "support": 25
     },
     "squat_ok": {
-      "precision": 0.5526315789473685,
-      "recall": 0.7241379310344828,
-      "f1": 0.6268656716417911,
-      "support": 29
+      "precision": 0.5909090909090909,
+      "recall": 0.4642857142857143,
+      "f1": 0.52,
+      "support": 28
     }
   },
   "confusion_matrix_window": [
     [
-      4,
-      1,
-      0,
-      3,
-      0,
-      0
-    ],
-    [
-      0,
-      5,
-      0,
-      2,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      16,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      24,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
+      7,
+      20,
       0,
       6,
+      0,
+      0
+    ],
+    [
+      0,
+      39,
+      0,
       2,
-      17
+      0,
+      0
     ],
     [
       0,
       0,
       0,
-      4,
-      4,
-      21
+      17,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      54,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      7,
+      9,
+      9
+    ],
+    [
+      0,
+      0,
+      0,
+      3,
+      12,
+      13
     ]
   ],
   "videos": [
-    "jack_half/s2_mix_d2_01",
-    "jack_ok/s1_front_d0_01",
-    "lunge_half/s1_front_d0_01",
-    "lunge_ok/s1_front_d0_01",
-    "squat_half/s2_mix_d2_01",
-    "squat_ok/s1_mix_d1_01"
+    "jack_half/s1_mix_d2_05",
+    "jack_ok/s1_mix_d2_05",
+    "lunge_half/s1_mix_d2_03",
+    "lunge_ok/s1_mix_d2_01",
+    "lunge_ok/s1_mix_d2_05",
+    "squat_half/s1_mix_d2_01",
+    "squat_ok/s1_front_d0_01"
   ]
 }

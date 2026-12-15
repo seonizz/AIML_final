@@ -7,14 +7,15 @@
 | 클래스 | 동작 | 기준 (키포인트에서 잰 값) | 능력치 |
 |---|---|---|---|
 | `squat_ok` | 스쿼트, 허벅지가 바닥과 평행할 때까지 | 무릎 굽힘 90° 이상 | HP, 방어 |
-| `squat_half` | 스쿼트, 절반만 앉기 | 무릎 굽힘 70° 이하 | 인정 안 함 |
-| `lunge_ok` | 제자리 런지, 뒷무릎이 바닥 가까이 | 무릎 굽힘 80° 이상 | 공격, 특수공격 |
-| `lunge_half` | 제자리 런지, 살짝만 굽히기 | 무릎 굽힘 55° 이하 | 인정 안 함 |
-| `jack_ok` | 팔 벌려 뛰기, 손이 머리 위에서 만남 | 손목 높이 0.9 이상 | 스피드, 특수방어 |
-| `jack_half` | 팔 벌려 뛰기, 팔을 어깨 높이까지만 | 손목 높이 0.3 이하 | 인정 안 함 |
+| `squat_half` | 스쿼트, 절반만 앉기 | 무릎 굽힘 80° 이하 | 인정 안 함 |
+| `lunge_ok` | 제자리 런지, 뒷무릎이 바닥 가까이 | 무릎 굽힘 90° 이상 | 공격, 특수공격 |
+| `lunge_half` | 제자리 런지, 살짝만 굽히기 | 무릎 굽힘 80° 이하 | 인정 안 함 |
+| `jack_ok` | 팔 벌려 뛰기, 손이 머리 위에서 만남 | 손목 높이 0.65 이상 | 스피드, 특수방어 |
+| `jack_half` | 팔 벌려 뛰기, 팔을 어깨 높이까지만 | 손목 높이 0.5 이하 | 인정 안 함 |
 
 같은 운동의 `_ok` 와 `_half` 는 움직임의 크기만 다르다. 운동 종류는 자세가 크게 달라 구분하기 쉽고, 수행 품질은 어렵다.
-무릎 굽힘은 한 반복에서 가장 많이 굽은 각도이고, 손목 높이는 (손목 높이 − 어깨 높이) / 몸통 길이의 한 반복 최댓값이다.
+무릎 굽힘은 골반-무릎-발목 각을 180°에서 뺀 값이고, 손목 높이는 (손목 높이 − 어깨 높이) / 몸통 길이다.
+영상마다 이 값의 상위 5% 경계값(95 백분위수)을 기준과 비교하며, 기준 밖 영상은 제외했다 (`data/excluded.csv`).
 촬영 방법과 라벨 기준의 자세한 내용은 [`data/README.md`](data/README.md) 에 있다.
 
 클래스는 `data/raw_keypoints/` 아래의 폴더 이름에서 읽는다.
@@ -68,32 +69,31 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 
 | 클래스 | train | val | test | 전체 길이(초) |
 |---|---|---|---|---|
-| jack_half | 2 | 1 | 0 | 12 |
-| jack_ok | 2 | 1 | 0 | 13 |
-| lunge_half | 5 | 1 | 0 | 66 |
-| lunge_ok | 5 | 1 | 0 | 80 |
-| squat_half | 2 | 1 | 0 | 34 |
-| squat_ok | 2 | 1 | 0 | 50 |
-| 합계 | 18 | 6 | 0 | 255 |
+| jack_half | 3 | 1 | 1 | 34 |
+| jack_ok | 3 | 1 | 1 | 38 |
+| lunge_half | 3 | 1 | 1 | 51 |
+| lunge_ok | 6 | 2 | 2 | 123 |
+| squat_half | 3 | 1 | 1 | 52 |
+| squat_ok | 3 | 1 | 1 | 76 |
+| 합계 | 21 | 7 | 7 | 374 |
 
 **베이스라인 MLP** (입력: 후처리(S1~S3)한 좌표 99차원 × 30프레임 윈도우)
 
 | 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |
 |---|---|---|---|---|---|
-| 검증 (val) | 6 | 109 | 0.514 | 0.467 | 0.667 |
+| 검증 (val) | 7 | 198 | 0.616 | 0.466 | 0.571 |
+| 테스트 (학습에 쓰지 않은 영상) | 7 | 143 | 0.587 | 0.442 | 0.714 |
 
-테스트 영상(`data/test_keypoints/`)이 아직 없어 검증 결과만 있다.
-
-클래스별 (검증, 윈도우 단위)
+클래스별 (테스트, 윈도우 단위)
 
 | 클래스 | precision | recall | F1 | 윈도우 수 |
 |---|---|---|---|---|
-| jack_half | 1.000 | 0.500 | 0.667 | 8 |
-| jack_ok | 0.833 | 0.714 | 0.769 | 7 |
-| lunge_half | 0.000 | 0.000 | 0.000 | 16 |
-| lunge_ok | 0.436 | 1.000 | 0.608 | 24 |
-| squat_half | 0.333 | 0.080 | 0.129 | 25 |
-| squat_ok | 0.553 | 0.724 | 0.627 | 29 |
+| jack_half | 1.000 | 0.167 | 0.286 | 6 |
+| jack_ok | 0.500 | 0.571 | 0.533 | 7 |
+| lunge_half | 0.000 | 0.000 | 0.000 | 26 |
+| lunge_ok | 0.584 | 1.000 | 0.738 | 52 |
+| squat_half | 0.556 | 0.435 | 0.488 | 23 |
+| squat_ok | 0.630 | 0.586 | 0.607 | 29 |
 
 학습 곡선
 
@@ -101,13 +101,15 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 
 혼동 행렬 (행 = 정답, 열 = 예측, 숫자 = 윈도우 수)
 
-<img src="results/cm_val_baseline_mlp.png" width="330">
+<img src="results/cm_val_baseline_mlp.png" width="330"> <img src="results/cm_test_baseline_mlp.png" width="330">
 
 후처리 전후 떨림 (점 하나 = 영상 하나, 대각선 아래 = 떨림 감소)
 
 <img src="results/postprocess_quality.png" width="330">
 
-자세한 수치: [`results/summary_val_baseline_mlp.md`](results/summary_val_baseline_mlp.md)
+자세한 수치: [`results/summary_val_baseline_mlp.md`](results/summary_val_baseline_mlp.md), [`results/summary_test_baseline_mlp.md`](results/summary_test_baseline_mlp.md), [`results/test_baseline_mlp.csv`](results/test_baseline_mlp.csv) (영상별 예측)
+
+실험 기록 (진단, 바꾼 것, 결과, 해석): [`results/experiments.md`](results/experiments.md)
 <!-- RESULTS:END -->
 
 ## 실험과 오답 분석
