@@ -1,0 +1,117 @@
+{
+  "model": "cnn1d",
+  "features": "angle+arm",
+  "keypoints": "clean",
+  "best_epoch": 15,
+  "classes": [
+    "jack_half",
+    "jack_ok",
+    "lunge_half",
+    "lunge_ok",
+    "squat_half",
+    "squat_ok"
+  ],
+  "n_videos": 7,
+  "n_windows": 172,
+  "win_acc": 0.8430232558139535,
+  "win_f1": 0.8005655012081032,
+  "vid_acc": 1.0,
+  "vid_f1": 1.0,
+  "per_class": {
+    "jack_half": {
+      "precision": 0.9375,
+      "recall": 1.0,
+      "f1": 0.967741935483871,
+      "support": 30
+    },
+    "jack_ok": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 37
+    },
+    "lunge_half": {
+      "precision": 0.7222222222222222,
+      "recall": 0.9285714285714286,
+      "f1": 0.8125,
+      "support": 14
+    },
+    "lunge_ok": {
+      "precision": 0.9534883720930233,
+      "recall": 0.8913043478260869,
+      "f1": 0.9213483146067416,
+      "support": 46
+    },
+    "squat_half": {
+      "precision": 0.55,
+      "recall": 0.5238095238095238,
+      "f1": 0.5365853658536586,
+      "support": 21
+    },
+    "squat_ok": {
+      "precision": 0.5909090909090909,
+      "recall": 0.5416666666666666,
+      "f1": 0.5652173913043478,
+      "support": 24
+    }
+  },
+  "confusion_matrix_window": [
+    [
+      30,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      37,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      13,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      5,
+      41,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      11,
+      9
+    ],
+    [
+      2,
+      0,
+      0,
+      0,
+      9,
+      13
+    ]
+  ],
+  "videos": [
+    "jack_half/s1_mix_d2_05",
+    "jack_ok/s1_mix_d2_05",
+    "lunge_half/s1_mix_d2_03",
+    "lunge_ok/s1_mix_d2_01",
+    "lunge_ok/s1_mix_d2_05",
+    "squat_half/s1_mix_d2_01",
+    "squat_ok/s1_front_d0_01"
+  ]
+}

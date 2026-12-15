@@ -45,10 +45,20 @@ def build(name="baseline_mlp") -> str:
     for label, m in (("검증 (val)", val), ("테스트 (학습에 쓰지 않은 영상)", test)):
         if m:
             out.append(f"| {label} | {m['n_videos']} | {m['n_windows']} | {m['win_acc']:.3f} | {m['win_f1']:.3f} | {m['vid_acc']:.3f} |")
+    final_name = next((f.stem.removeprefix("summary_val_") for f in sorted(config.RESULT_DIR.glob("summary_val_final_*.json"))), None)
+    if final_name:                              # 실험으로 정한 최종 모델 (p3_train.py --name final_...)
+        fv, ft = load(f"summary_val_{final_name}.json"), load(f"summary_test_{final_name}.json")
+        out += ["", f"**최종 모델** `{final_name}` ({fv['model']}, 특징 {fv['features']}. 실험 과정은 `results/experiments.md`)", "",
+                "| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |", "|---|---|---|---|---|---|"]
+        for label, m in (("검증 (val)", fv), ("테스트 (학습에 쓰지 않은 영상)", ft)):
+            if m:
+                out.append(f"| {label} | {m['n_videos']} | {m['n_windows']} | {m['win_acc']:.3f} | {m['win_f1']:.3f} | {m['vid_acc']:.3f} |")
+        if ft:
+            out += ["", f'최종 모델의 테스트 혼동 행렬', "", f'<img src="results/cm_test_{final_name}.png" width="330">']
     if test is None:
         out += ["", "테스트 영상(`data/test_keypoints/`)이 아직 없어 검증 결과만 있다."]
     m = test or val
-    out += ["", f"클래스별 ({'테스트' if test else '검증'}, 윈도우 단위)", "", "| 클래스 | precision | recall | F1 | 윈도우 수 |", "|---|---|---|---|---|"]
+    out += ["", f"베이스라인의 클래스별 지표 ({'테스트' if test else '검증'}, 윈도우 단위)", "", "| 클래스 | precision | recall | F1 | 윈도우 수 |", "|---|---|---|---|---|"]
     for c, r in m["per_class"].items():
         if r["support"]:
             out.append(f"| {c} | {r['precision']:.3f} | {r['recall']:.3f} | {r['f1']:.3f} | {r['support']} |")

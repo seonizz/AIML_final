@@ -42,7 +42,9 @@ python scripts/p1_2_post_process.py    # 키포인트 후처리, 영상별 품�
 python scripts/check_labels.py         # 라벨 기준 확인 (학습 결과에는 영향 없음)
 python scripts/p2_build_dataset.py     # 영상 단위 train/val 분할, (N, 30, 99) 데이터셋
 python scripts/p3_train.py             # 제공 베이스라인 MLP 학습 -> checkpoints/baseline_mlp.pth
+python scripts/p3_train.py --name final_cnn1d --model cnn1d --features angle+arm --frame-step 3 --stride 5 --standardize   # 최종 모델
 python scripts/p4_evaluate.py          # 학습에 쓰지 않은 테스트 영상 평가
+python scripts/p4_evaluate.py --ckpt checkpoints/final_cnn1d.pth
 ```
 
 원본 영상이 있으면(작성자) `data/raw_videos/<클래스>/` 와 `data/test_videos/<클래스>/` 에 넣고 같은 명령을 실행한다.
@@ -84,7 +86,18 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 | 검증 (val) | 7 | 198 | 0.616 | 0.466 | 0.571 |
 | 테스트 (학습에 쓰지 않은 영상) | 7 | 143 | 0.587 | 0.442 | 0.714 |
 
-클래스별 (테스트, 윈도우 단위)
+**최종 모델** `final_cnn1d` (cnn1d, 특징 angle+arm. 실험 과정은 `results/experiments.md`)
+
+| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |
+|---|---|---|---|---|---|
+| 검증 (val) | 7 | 172 | 0.843 | 0.801 | 1.000 |
+| 테스트 (학습에 쓰지 않은 영상) | 7 | 116 | 0.819 | 0.754 | 0.857 |
+
+최종 모델의 테스트 혼동 행렬
+
+<img src="results/cm_test_final_cnn1d.png" width="330">
+
+베이스라인의 클래스별 지표 (테스트, 윈도우 단위)
 
 | 클래스 | precision | recall | F1 | 윈도우 수 |
 |---|---|---|---|---|
