@@ -62,7 +62,52 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 ## 4. 결과 요약
 
 <!-- RESULTS:START -->
-아직 결과가 없습니다. `python scripts/run_baseline.py` 를 실행하면 이 부분이 채워집니다.
+자동 생성: `scripts/update_readme.py` (2026-12-15)
+
+**데이터** (영상 수. 분할은 영상 단위)
+
+| 클래스 | train | val | test | 전체 길이(초) |
+|---|---|---|---|---|
+| jack_half | 2 | 1 | 0 | 12 |
+| jack_ok | 2 | 1 | 0 | 13 |
+| lunge_half | 5 | 1 | 0 | 66 |
+| lunge_ok | 5 | 1 | 0 | 80 |
+| squat_half | 2 | 1 | 0 | 34 |
+| squat_ok | 2 | 1 | 0 | 50 |
+| 합계 | 18 | 6 | 0 | 255 |
+
+**베이스라인 MLP** (입력: 후처리(S1~S3)한 좌표 99차원 × 30프레임 윈도우)
+
+| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |
+|---|---|---|---|---|---|
+| 검증 (val) | 6 | 109 | 0.514 | 0.467 | 0.667 |
+
+테스트 영상(`data/test_keypoints/`)이 아직 없어 검증 결과만 있다.
+
+클래스별 (검증, 윈도우 단위)
+
+| 클래스 | precision | recall | F1 | 윈도우 수 |
+|---|---|---|---|---|
+| jack_half | 1.000 | 0.500 | 0.667 | 8 |
+| jack_ok | 0.833 | 0.714 | 0.769 | 7 |
+| lunge_half | 0.000 | 0.000 | 0.000 | 16 |
+| lunge_ok | 0.436 | 1.000 | 0.608 | 24 |
+| squat_half | 0.333 | 0.080 | 0.129 | 25 |
+| squat_ok | 0.553 | 0.724 | 0.627 | 29 |
+
+학습 곡선
+
+<img src="results/curve_baseline_mlp.png" width="640">
+
+혼동 행렬 (행 = 정답, 열 = 예측, 숫자 = 윈도우 수)
+
+<img src="results/cm_val_baseline_mlp.png" width="330">
+
+후처리 전후 떨림 (점 하나 = 영상 하나, 대각선 아래 = 떨림 감소)
+
+<img src="results/postprocess_quality.png" width="330">
+
+자세한 수치: [`results/summary_val_baseline_mlp.md`](results/summary_val_baseline_mlp.md)
 <!-- RESULTS:END -->
 
 ## 실험과 오답 분석
