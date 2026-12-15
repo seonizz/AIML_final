@@ -2,8 +2,9 @@
 
     python scripts/check_labels.py
 
-반복마다 무릎이 가장 많이 굽은 각도(스쿼트, 런지)나 손목이 가장 높이 올라간 높이(팔 벌려 뛰기)를 재고,
-그 영상의 반복들 중앙값을 기준과 비교한다. 기준에 맞지 않는 영상은 다시 찍거나 제외한다.
+프레임마다 무릎 굽힘 각도(스쿼트, 런지)나 손목 높이(팔 벌려 뛰기)를 재고, 그 영상에서 값이 가장 큰 5% 구간의
+경계값(95 백분위수)을 기준과 비교한다. 반복을 하나하나 찾아 평균하는 방식은 클립이 짧을 때 반복 검출이 흔들려 쓰지 않았다.
+기준에 맞지 않는 영상은 다시 찍거나 제외한다. 반복 수와 1회 소요 시간은 참고용으로 함께 적는다.
 촬영 직후에 실행해 그 자리에서 다시 찍을 영상을 고르는 용도다.
 
 출력: data/label_check.csv (영상별 반복 수, 1회 소요 시간, 측정값, 판정), results/label_check.png (클래스별 분포)
@@ -41,10 +42,15 @@ def signal(motion, metric):
 
 
 def rep_peaks(x, fps=config.FPS):
-    """반복마다의 최댓값. 봉우리는 전체 움직임 폭의 30% 이상 솟고 서로 0.4초 이상 떨어진 것만 센다."""
-    span = np.percentile(x, 98) - np.percentile(x, 2)
-    idx, _ = find_peaks(x, prominence=max(0.3 * span, 1e-6), distance=int(0.4 * fps))
-    return idx
+    """반복마다의 최댓값 위치.
+
+    봉우리는 전체 움직임 폭의 30% 이상 솟고 서로 0.4초 이상 떨어진 것만 센다.
+    또 움직임 범위의 위쪽 절반에 있는 봉우리만 남긴다. 팔 벌려 뛰기에서 팔을 내렸을 때 생기는 작은 흔들림이나
+    스쿼트 사이에 자세를 고칠 때의 작은 굽힘이 반복으로 세어지는 것을 막기 위함이다.
+    """
+    lo, hi = np.percentile(x, 2), np.percentile(x, 98)
+    idx, _ = find_peaks(x, prominence=max(0.3 * (hi - lo), 1e-6), distance=int(0.4 * fps))
+    return idx[x[idx] >= lo + 0.5 * (hi - lo)]
 
 
 def main():
@@ -62,18 +68,14 @@ def main():
             metric, op, thr = rule
             x = signal(load_keypoints(v["path"], "clean"), metric)
             peaks = rep_peaks(x)
-            if len(peaks) == 0:
-                rows.append({"video_id": f"{sub}/{v['video_id']}", "class": v["cls"], "metric": metric, "reps": 0,
-                             "sec_per_rep": np.nan, "median": np.nan, "min": np.nan, "max": np.nan,
-                             "rule": f"{op} {thr:g}", "ok": False, "reps_off": 0})
-                continue
+            top = float(np.percentile(x, 95))                # 영상에서 가장 깊이(높이) 간 구간의 값: 상위 5% 경계
             vals = x[peaks]
-            good = OPS[op](vals, thr)
             rows.append({"video_id": f"{sub}/{v['video_id']}", "class": v["cls"], "metric": metric, "reps": len(peaks),
                          "sec_per_rep": round(float(np.median(np.diff(peaks))) / config.FPS, 2) if len(peaks) > 1 else np.nan,
-                         "median": round(float(np.median(vals)), 2), "min": round(float(vals.min()), 2),
-                         "max": round(float(vals.max()), 2), "rule": f"{op} {thr:g}",
-                         "ok": bool(OPS[op](np.median(vals), thr)), "reps_off": int((~good).sum())})
+                         "top": round(top, 2),
+                         "rep_min": round(float(vals.min()), 2) if len(peaks) else np.nan,
+                         "rep_max": round(float(vals.max()), 2) if len(peaks) else np.nan,
+                         "rule": f"{op} {thr:g}", "ok": bool(OPS[op](top, thr))})
     if not rows:
         sys.exit("확인할 영상이 없습니다. 클래스 폴더 이름이 config.LABEL_RULES 의 이름과 같은지 확인하세요: "
                  + ", ".join(config.LABEL_RULES))
@@ -81,17 +83,13 @@ def main():
     df.to_csv(root / "label_check.csv", index=False)
     print(df.to_string(index=False))
 
-    print("\n[클래스별 요약] 영상 중앙값의 범위, 1회 소요 시간")
+    print("\n[클래스별 요약] 영상별 측정값의 범위, 1회 소요 시간")
     for cls, g in df.groupby("class"):
-        print(f"  {cls:11s} 영상 {len(g):2d}개 | {g['metric'].iloc[0]} {g['median'].min():.1f} ~ {g['median'].max():.1f} "
+        print(f"  {cls:11s} 영상 {len(g):2d}개 | {g['metric'].iloc[0]} {g['top'].min():.1f} ~ {g['top'].max():.1f} "
               f"(기준 {g['rule'].iloc[0]}) | 1회 {g['sec_per_rep'].median():.1f}초 | 기준 밖 영상 {int((~g['ok']).sum())}개")
     bad = df[~df["ok"]]
     if len(bad):
         print(f"\n[다시 찍거나 제외할 영상 {len(bad)}개] " + ", ".join(bad["video_id"]))
-    part = df[df["ok"] & (df["reps_off"] > 0)]
-    if len(part):
-        print(f"[참고] 영상 전체로는 기준에 맞지만 일부 반복이 기준 밖인 영상 {len(part)}개: " + ", ".join(part["video_id"]))
-
     # 같은 운동의 _ok 와 _half 는 속도가 같아야 한다 (다르면 모델이 깊이 대신 속도로 구분할 수 있다)
     for ex in sorted({c.rsplit("_", 1)[0] for c in df["class"]}):
         t = {q: df.loc[df["class"] == f"{ex}_{q}", "sec_per_rep"].median() for q in ("ok", "half")}
@@ -104,16 +102,16 @@ def main():
     metrics = list(dict.fromkeys(df["metric"]))
     fig, axes = plt.subplots(1, len(metrics), figsize=(4.8 * len(metrics), 3.6), squeeze=False)
     for ax, m in zip(axes[0], metrics):
-        d = df[df["metric"] == m].dropna(subset=["median"])
+        d = df[df["metric"] == m]
         classes = list(dict.fromkeys(d["class"]))
         for i, c in enumerate(classes):
             g = d[d["class"] == c]
-            ax.scatter(np.full(len(g), i) + np.linspace(-0.15, 0.15, len(g)), g["median"], s=22, alpha=0.8)
+            ax.scatter(np.full(len(g), i) + np.linspace(-0.15, 0.15, len(g)), g["top"], s=22, alpha=0.8)
             op, thr = config.LABEL_RULES[c][1], config.LABEL_RULES[c][2]
             ax.hlines(thr, i - 0.35, i + 0.35, color="gray", ls="--", lw=1)
         ax.set_xticks(range(len(classes))); ax.set_xticklabels(classes, rotation=20, fontsize=8)
-        ax.set_ylabel("knee flexion at rep peak (deg)" if m == "knee" else "wrist height above shoulder / torso length")
-        ax.set_title("per-video median, dashed = label threshold", fontsize=9)
+        ax.set_ylabel("knee flexion (deg)" if m == "knee" else "wrist height above shoulder / torso length")
+        ax.set_title("per-video 95th percentile, dashed = label threshold", fontsize=9)
     fig.tight_layout()
     config.RESULT_DIR.mkdir(exist_ok=True)
     fig.savefig(config.RESULT_DIR / "label_check.png", dpi=150)
