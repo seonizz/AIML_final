@@ -1,0 +1,8 @@
+{
+  "jack_half": 0,
+  "jack_ok": 1,
+  "lunge_half": 2,
+  "lunge_ok": 3,
+  "squat_half": 4,
+  "squat_ok": 5
+}
