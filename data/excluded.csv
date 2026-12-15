@@ -1,0 +1,6 @@
+video_id,measure,value,rule,reason
+lunge_half/s1_front_d0_01,knee,81.45,<= 80,라벨 기준 밖 (얕게 하려 했으나 깊게 수행됨 등)
+lunge_half/s1_front_d0_02,knee,82.47,<= 80,라벨 기준 밖 (얕게 하려 했으나 깊게 수행됨 등)
+lunge_half/s1_mix_d1_02,knee,95.57,<= 80,라벨 기준 밖 (얕게 하려 했으나 깊게 수행됨 등)
+lunge_half/s1_mix_d2_01,knee,88.51,<= 80,라벨 기준 밖 (얕게 하려 했으나 깊게 수행됨 등)
+lunge_half/s1_mix_d2_02,knee,100.2,<= 80,라벨 기준 밖 (얕게 하려 했으나 깊게 수행됨 등)
