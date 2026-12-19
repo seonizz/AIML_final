@@ -42,8 +42,15 @@ python scripts/p1_2_post_process.py    # 키포인트 후처리, 영상별 품�
 python scripts/check_labels.py         # 라벨 기준 확인 (학습 결과에는 영향 없음)
 python scripts/p2_build_dataset.py     # 영상 단위 train/val 분할, (N, 30, 99) 데이터셋
 python scripts/p3_train.py             # 제공 베이스라인 MLP 학습 -> checkpoints/baseline_mlp.pth
-python scripts/p3_train.py --name final_cnn1d --model cnn1d --features angle+arm --frame-step 3 --stride 5 --standardize   # 최종 모델
 python scripts/p4_evaluate.py          # 학습에 쓰지 않은 테스트 영상 평가
+
+# 최종 모델 (실험 E6~E9 의 결과. 아래 "평가 이후 변경 사항" 참고)
+python scripts/p3_train.py --name final_v2 --model cnn1d_max --features leg+arm --frame-step 3 --stride 5 --standardize --augment mirror --class-weight
+python scripts/p4_evaluate.py --ckpt checkpoints/final_v2.pth
+python scripts/eval_extra_test.py      # 학습에 없는 사람(s2)의 영상으로 모델 비교
+
+# 서술형 평가(12/17) 시점의 최종 모델 (실험 E1~E5 의 결과)
+python scripts/p3_train.py --name final_cnn1d --model cnn1d --features angle+arm --frame-step 3 --stride 5 --standardize
 python scripts/p4_evaluate.py --ckpt checkpoints/final_cnn1d.pth
 ```
 
@@ -65,7 +72,7 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 ## 4. 결과 요약
 
 <!-- RESULTS:START -->
-자동 생성: `scripts/update_readme.py` (2026-12-15)
+자동 생성: `scripts/update_readme.py` (2026-12-19)
 
 **데이터** (영상 수. 분할은 영상 단위)
 
@@ -86,16 +93,35 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 | 검증 (val) | 7 | 198 | 0.616 | 0.466 | 0.571 |
 | 테스트 (학습에 쓰지 않은 영상) | 7 | 143 | 0.587 | 0.442 | 0.714 |
 
-**최종 모델** `final_cnn1d` (cnn1d, 특징 angle+arm. 실험 과정은 `results/experiments.md`)
+**서술형 평가(12/17) 시점의 최종 모델** `final_cnn1d` (cnn1d, 특징 angle+arm. 실험 과정은 `results/experiments.md`)
 
 | 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |
 |---|---|---|---|---|---|
 | 검증 (val) | 7 | 172 | 0.843 | 0.801 | 1.000 |
 | 테스트 (학습에 쓰지 않은 영상) | 7 | 116 | 0.819 | 0.754 | 0.857 |
 
+**최종 모델** `final_v2` (cnn1d_max, 특징 leg+arm. 실험 과정은 `results/experiments.md`)
+
+| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |
+|---|---|---|---|---|---|
+| 검증 (val) | 7 | 172 | 0.901 | 0.873 | 1.000 |
+| 테스트 (학습에 쓰지 않은 영상) | 7 | 116 | 0.845 | 0.792 | 1.000 |
+
 최종 모델의 테스트 혼동 행렬
 
-<img src="results/cm_test_final_cnn1d.png" width="330">
+<img src="results/cm_test_final_v2.png" width="330">
+
+**다른 사람(s2) 영상** (학습에 없는 사람·장소. 평가 이후 추가. O/X 는 영상 단위 예측, 괄호는 확신도)
+
+| 영상 | 정답 | baseline_mlp | final_cnn1d | diag_leg_cnn1d | final_v2 |
+|---|---|---|---|---|---|
+| lunge_half/s2_mix_d3_01 | lunge_half | X jack_ok (0.32) | X lunge_ok (0.97) | O lunge_half (1.00) | O lunge_half (0.96) |
+| lunge_ok/s2_mix_d3_01 | lunge_ok | O lunge_ok (0.84) | O lunge_ok (1.00) | O lunge_ok (0.99) | O lunge_ok (1.00) |
+| lunge_ok/s2_mix_d3_02 | lunge_ok | O lunge_ok (0.33) | O lunge_ok (1.00) | O lunge_ok (0.88) | O lunge_ok (1.00) |
+| squat_half/s2_mix_d3_01 | squat_half | X lunge_ok (0.52) | X squat_ok (1.00) | X squat_ok (1.00) | X squat_ok (1.00) |
+| squat_ok/s2_mix_d3_01 | squat_ok | O squat_ok (0.51) | O squat_ok (1.00) | O squat_ok (1.00) | O squat_ok (1.00) |
+
+s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 점수가 아니다. `data/extra_test_s2/README.md`
 
 베이스라인의 클래스별 지표 (테스트, 윈도우 단위)
 
@@ -124,6 +150,23 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 
 실험 기록 (진단, 바꾼 것, 결과, 해석): [`results/experiments.md`](results/experiments.md)
 <!-- RESULTS:END -->
+
+## 평가 이후 변경 사항 (12/17 서술형 평가 뒤, 12/19)
+
+서술형 평가 때의 최종 모델은 `final_cnn1d` (실험 E1~E5) 이다. 그 뒤에 바꾼 것과 이유:
+
+| 바꾼 것 | 이유 |
+|---|---|
+| 다른 사람(s2)의 영상 6개 구간 추가 → `data/extra_test_s2/` | 촬영한 사람이 한 명이라 다른 사람에서 확인하지 못했다는 한계를 직접 확인하려고 |
+| 실험 E6: 입력에서 고관절 굽힘·몸통 기울기·골반 높이 제외 (15 → 11차원) | `final_cnn1d` 가 s2 의 런지 얕게(무릎 52°)를 확신도 0.97 로 깊게로 예측. s2 는 상체를 숙이고 런지를 해서 이 값들이 학습 데이터의 깊게보다 컸다 |
+| 실험 E7: 시간축 평균 → 시간축 최댓값 | ok 와 half 는 가장 깊은 순간에만 다른데 평균은 그 순간의 반응을 약하게 한다 |
+| 실험 E8: 학습 윈도우에 좌우 반전 복사본 추가 | 학습 영상이 한 사람의 28개뿐이고 몸을 돌린 방향이 한쪽으로 치우쳐 있다 |
+| 실험 E9: 학습 손실에 클래스 가중치 | 클래스마다 윈도우 수가 달라 가장 많은 lunge_ok 쪽으로 학습이 기운다 |
+| 최종 모델을 `final_v2` 로 교체 | 교차검증 81.8 → 88.2, 기존 테스트 영상 7개 중 6개 → 7개 |
+| 윈도우 길이의 2/3 이상인 짧은 영상은 마지막 자세를 이어 붙여 윈도우 1개를 만듦 (`har/windows.py`) | 3초가 안 되는 영상(s2 의 2.8초 구간)은 예측을 낼 수 없었다 |
+
+남은 실패: s2 의 스쿼트 얕게(무릎 63°, 2.8초)는 `final_v2` 도 깊게로 예측한다. 팔 특징을 학습 평균값으로 바꿔 넣어도 예측이 바뀌지 않아
+팔 자세(s2 는 손을 가슴 앞에 모으고, 학습 데이터는 팔을 앞으로 든다)만의 문제는 아니다. 영상이 짧아 서 있는 구간이 거의 없는 점이 학습 윈도우와 다르다. 원인은 확정하지 못했다.
 
 ## 실험과 오답 분석
 
@@ -198,7 +241,9 @@ results/                   학습 곡선, 혼동 행렬, 요약
 ## 평가 규칙
 
 - 분할은 항상 영상 단위다. 한 영상에서 나온 윈도우들은 15프레임씩 겹치므로, 윈도우(프레임) 단위로 나누면 거의 같은 데이터가 학습과 검증 양쪽에 들어간다.
-- 테스트 영상(`data/test_keypoints/`)은 모델과 설정을 고르는 데 쓰지 않는다.
+- 테스트 영상(`data/test_keypoints/`)은 모델과 설정을 고르는 데 쓰지 않는다. 실험 E0~E9 의 비교는 모두 학습용 영상 28개의 교차검증이다.
+- 테스트 영상으로 평가한 횟수: `final_cnn1d` 1회(서술형 평가 전), 평가 이후에 E6 설정의 진단 모델 `diag_leg_cnn1d` 1회(윈도우 정확도 0.784)와 `final_v2` 1회.
+- 다른 사람(s2) 영상은 실패 원인을 찾는 데 썼다(E6). 그래서 s2 결과는 독립된 테스트 점수가 아니라 원인 확인용이다.
 
 ## 데이터 없이 코드만 확인하기
 
