@@ -22,6 +22,7 @@ L_ANK, R_ANK = 27, 28
 
 ANGLE_NAMES = ["knee_flex_L", "knee_flex_R", "hip_flex_L", "hip_flex_R", "torso_incl",
                "shin_incl_L", "shin_incl_R", "knee_sep_ratio", "hip_height"]
+LEG_IDX = [0, 1, 5, 6, 7]   # knee_flex L/R, shin_incl L/R, knee_sep_ratio
 _EPS = 1e-6
 
 
@@ -123,7 +124,7 @@ def velocity(f: np.ndarray) -> np.ndarray:
 def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
     """spec 문자열에 따라 특징을 이어 붙인다. (N, L, 33, 3) → (N, L, D)"""
     parts = spec.split("+")
-    unknown = set(parts) - {"raw", "norm", "angle", "arm", "vel"}
+    unknown = set(parts) - {"raw", "norm", "angle", "leg", "arm", "vel"}
     if unknown:
         raise ValueError(f"알 수 없는 특징: {unknown}")
     N, L = w.shape[:2]
@@ -134,10 +135,14 @@ def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
         blocks.append(normalize(w).reshape(N, L, 99))
     if "angle" in parts:
         blocks.append(joint_angles(w))
+    if "leg" in parts:
+        # angle 9개 중 사람마다 자세 습관에 따라 달라지는 값(고관절 굽힘 2, 몸통 기울기, 골반 높이)을 뺀 5개.
+        # 상체를 숙이고 런지를 하는 사람에서 이 값들 때문에 얕은 런지를 깊게 예측한 것을 확인하려는 진단용
+        blocks.append(joint_angles(w)[..., LEG_IDX])
     if "arm" in parts:
         blocks.append(arm_features(w))
     if not blocks:
-        raise ValueError("raw / norm / angle / arm 중 하나는 있어야 한다")
+        raise ValueError("raw / norm / angle / leg / arm 중 하나는 있어야 한다")
     f = np.concatenate(blocks, axis=-1)
     if "vel" in parts:
         f = np.concatenate([f, velocity(f)], axis=-1)

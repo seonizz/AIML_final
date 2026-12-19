@@ -18,7 +18,7 @@ import config
 from har.features import build_features
 from har.io import load_keypoints
 from har.models import build_model, count_params
-from har.windows import make_windows
+from har.windows import make_windows, mirror
 
 
 @dataclass
@@ -38,6 +38,8 @@ class Exp:
     weight_decay: float = 0.0
     keypoints: str = config.KEYPOINTS   # raw | provided | clean | target (어떤 후처리를 거친 좌표를 쓸지)
     note: str = ""                # 메모 (결과에 영향 없음)
+    augment: str = ""             # "" | "mirror"  학습 윈도우에 좌우를 뒤집은 복사본을 더한다 (검증·테스트에는 쓰지 않음)
+    class_weight: bool = False    # 학습 손실에서 윈도우가 적은 클래스의 가중치를 높인다 (가중치 = 전체 / (클래스 수 × 그 클래스 윈도우 수))
 
 
 def set_seed(seed: int):
@@ -50,17 +52,35 @@ def set_seed(seed: int):
 
 
 # ── 데이터 ───────────────────────────────────────────────────────────────────
-def featurize(videos: list[dict], exp: Exp) -> list[np.ndarray]:
-    """영상마다 윈도우 특징 (N_i, L, D) 를 만든다. 윈도우가 하나도 안 나오는 짧은 영상은 N_i = 0."""
+def featurize(videos: list[dict], exp: Exp, mirrored: bool = False) -> list[np.ndarray]:
+    """영상마다 윈도우 특징 (N_i, L, D) 를 만든다. 윈도우가 하나도 안 나오는 짧은 영상은 N_i = 0.
+
+    mirrored=True 면 좌우를 뒤집은 동작의 특징을 만든다 (학습 데이터 증강용).
+    """
     feats = []
     for v in videos:
         w = make_windows(load_keypoints(v["path"], exp.keypoints), exp.seq_len, exp.stride, exp.frame_step)
         if len(w) == 0:
-            print(f"  [경고] {v['video_id']}: 너무 짧아 윈도우 0개 (필요 프레임 {exp.seq_len * exp.frame_step})")
+            if not mirrored:
+                print(f"  [경고] {v['video_id']}: 너무 짧아 윈도우 0개 (필요 프레임 {exp.seq_len * exp.frame_step})")
             feats.append(np.empty((0, exp.seq_len, 0), dtype=np.float32))
         else:
-            feats.append(build_features(w, exp.features))
+            feats.append(build_features(mirror(w) if mirrored else w, exp.features))
     return feats
+
+
+def train_stack(videos, feats, idx, exp: Exp, feats_mirrored=None):
+    """학습용 X, y. exp.augment 에 "mirror" 가 있으면 같은 영상의 좌우 반전 윈도우를 더한다.
+
+    증강은 학습 쪽 영상(idx)에만 적용하므로 검증 영상의 정보가 학습에 섞이지 않는다.
+    """
+    X, y, _ = stack(videos, feats, idx)
+    if "mirror" in exp.augment.split("+"):
+        if feats_mirrored is None:
+            raise ValueError("mirror 증강에는 featurize(..., mirrored=True) 결과가 필요하다")
+        Xm, ym, _ = stack(videos, feats_mirrored, idx)
+        X, y = np.concatenate([X, Xm]), np.concatenate([y, ym])
+    return X, y
 
 
 def stack(videos, feats, idx):
@@ -130,7 +150,12 @@ def fit(exp: Exp, Xtr, ytr, Xva, yva, num_classes, seed, device="cpu", verbose=F
     model = build_model(exp.model, exp.seq_len, D, num_classes, exp.dropout).to(device)
     train_loader = DataLoader(TensorDataset(Xtr_t, ytr_t), batch_size=exp.batch_size, shuffle=True)
     val_loader = DataLoader(TensorDataset(Xva_t, yva_t), batch_size=exp.batch_size)
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss()         # 검증 손실은 항상 가중치 없이 계산해 실험끼리 비교할 수 있게 한다
+    train_criterion = criterion
+    if exp.class_weight:
+        cnt = np.bincount(ytr, minlength=num_classes).astype(np.float32)
+        wgt = len(ytr) / (num_classes * np.maximum(cnt, 1))
+        train_criterion = nn.CrossEntropyLoss(weight=torch.tensor(wgt, dtype=torch.float32).to(device))
     optimizer = torch.optim.Adam(model.parameters(), lr=exp.lr, weight_decay=exp.weight_decay)
 
     hist = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
@@ -142,7 +167,7 @@ def fit(exp: Exp, Xtr, ytr, Xva, yva, num_classes, seed, device="cpu", verbose=F
             X, y = X.to(device), y.to(device)
             optimizer.zero_grad()
             logits = model(X)                 # 순전파
-            loss = criterion(logits, y)       # 손실 계산
+            loss = train_criterion(logits, y) # 손실 계산
             loss.backward()                   # 역전파
             optimizer.step()                  # 가중치 갱신
             tl += loss.item() * len(y)

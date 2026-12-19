@@ -33,16 +33,23 @@ class CNN1D(nn.Module):
     마지막에 시간축 평균(global average pooling)을 내서 길이와 무관한 벡터로 만든다.
     """
 
-    def __init__(self, feat_dim, num_classes, channels=64, dropout=0.0):
+    def __init__(self, feat_dim, num_classes, channels=64, dropout=0.0, pool="avg"):
         super().__init__()
+        self.pool = pool                  # avg: 시간축 평균 | max: 시간축 최댓값 | avgmax: 둘을 이어 붙임
         self.conv = nn.Sequential(
             nn.Conv1d(feat_dim, channels, kernel_size=5, padding=2), nn.ReLU(),
             nn.Conv1d(channels, channels, kernel_size=5, padding=2), nn.ReLU(),
         )
-        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(channels, num_classes))
+        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(channels * (2 if pool == "avgmax" else 1), num_classes))
 
     def forward(self, x):                 # x: (B, L, D)
         h = self.conv(x.transpose(1, 2))  # Conv1d 는 (B, 채널, 길이) 를 받는다 → (B, D, L)
+        # 시간축을 하나의 벡터로 줄인다. 평균은 윈도우 전체의 분위기를, 최댓값은 '가장 강하게 반응한 한 순간'을 남긴다.
+        # ok 와 half 는 가장 깊이 내려간 순간에만 다르므로, 평균만 쓰면 그 순간의 반응이 서 있는 구간에 묻힌다.
+        if self.pool == "max":
+            return self.head(h.amax(dim=2))
+        if self.pool == "avgmax":
+            return self.head(torch.cat([h.mean(dim=2), h.amax(dim=2)], dim=1))
         return self.head(h.mean(dim=2))   # 시간축 평균 → (B, channels)
 
 
@@ -62,8 +69,8 @@ class LSTMClassifier(nn.Module):
 def build_model(name: str, seq_len: int, feat_dim: int, num_classes: int, dropout: float = 0.0) -> nn.Module:
     if name == "mlp":
         return ActionMLP(input_size=seq_len * feat_dim, num_classes=num_classes)
-    if name == "cnn1d":
-        return CNN1D(feat_dim, num_classes, dropout=dropout)
+    if name in ("cnn1d", "cnn1d_max", "cnn1d_avgmax"):
+        return CNN1D(feat_dim, num_classes, dropout=dropout, pool=name.split("_")[1] if "_" in name else "avg")
     if name == "lstm":
         return LSTMClassifier(feat_dim, num_classes, dropout=dropout)
     raise ValueError(f"알 수 없는 모델: {name}")
