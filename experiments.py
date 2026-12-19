@@ -59,4 +59,44 @@ EXPERIMENTS = [
         "change": "모델을 MLP → 1D-CNN (시간축으로 같은 필터를 밀어 가며 보므로 패턴이 윈도우 안 어디에 있어도 같게 잡는다)",
         "interpretation": "jack_half 0.84, jack_ok 0.67 로 올랐다. squat_ok 는 0.70 으로 남아 squat_half 와의 혼동이 가장 큰 남은 문제다.",
     },
+    {
+        # 평가 이후 변경 사항 (12/19): 최종 모델은 E5 그대로 두고, 다른 사람 테스트에서 찾은 실패의 원인을 확인하는 진단 실험
+        "exp": Exp("E6_leg_posture_free", model="cnn1d", frame_step=3, stride=5, features="leg+arm", standardize=True),
+        "diagnosis": "[평가 이후] 학습에 없는 사람(s2)의 런지 얕게(무릎 52°)를 E5 가 확신도 0.97 로 lunge_ok 로 예측했다. "
+                     "s2 는 상체를 앞으로 숙이고 런지를 해서 몸통 기울기·고관절 굽힘·골반 높이가 학습 데이터의 lunge_ok 보다도 '깊은' 값이었다. "
+                     "모델이 무릎 각도보다 사람마다 다른 자세 습관 값에 기댔다고 보았다",
+        "change": "angle 9개에서 고관절 굽힘(좌우)·몸통 기울기·골반 높이 4개를 뺀 leg 5개 + arm 6개 (입력 11차원)",
+        "interpretation": "본인 데이터의 교차검증은 떨어지지 않았고(E5 81.8 → 83.3), s2 의 런지 얕게를 lunge_half 로 맞혔다 (s2 영상 4개 중 3개 → 4개). "
+                          "자세 습관 값 4개는 한 사람 안에서는 무릎 각도와 같이 움직여 단서가 됐지만 다른 사람에게는 틀린 단서였다. "
+                          "단, s2 는 원인을 찾는 데 쓴 영상이라 이 4/4 는 독립된 테스트 결과가 아니다. "
+                          "남은 문제: _ok 클래스가 _half 로 가는 혼동 (squat_ok 0.67, jack_ok 0.73).",
+    },
+    {
+        "exp": Exp("E7_maxpool", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm", standardize=True),
+        "diagnosis": "[평가 이후] ok 와 half 는 가장 깊이 내려간(팔이 가장 올라간) 순간에만 다른데, 1D-CNN 의 마지막 단계가 시간축 평균이라 "
+                     "그 순간의 반응이 서 있는 구간과 섞여 약해진다. 그래서 _ok 가 _half 로 예측된다고 보았다 (squat_ok 0.67, jack_ok 0.73)",
+        "change": "시간축 평균(global average pooling) → 시간축 최댓값(global max pooling). 합성곱 층과 파라미터 수는 그대로",
+        "interpretation": "jack_ok 0.73 → 0.83, squat_ok 0.67 → 0.70, squat_half 0.83 → 0.86. 가장 강하게 반응한 한 순간만 남기는 쪽이 이 문제에 맞았다. "
+                          "평균과 최댓값을 함께 쓰는 것(85.3 ± 1.5)은 차이가 편차 안이라 더 단순한 최댓값만 쓰기로 했다. "
+                          "남은 문제: 학습 윈도우가 448개뿐이고 한 사람의 한쪽 방향 동작만 있다.",
+    },
+    {
+        "exp": Exp("E8_mirror", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm", standardize=True, augment="mirror"),
+        "diagnosis": "[평가 이후] 학습 데이터가 한 사람이 찍은 영상 28개(윈도우 448개)뿐이고 몸을 돌린 방향이 한쪽으로 치우쳐 있다. "
+                     "골반 좌우 축의 방향을 재 보니 한쪽으로 25° 넘게 돈 영상이 19개, 반대쪽은 4개(모두 런지)였다",
+        "change": "학습 윈도우에 좌우 반전 복사본 추가 (x 좌표 부호를 바꾸고 좌우 관절 번호를 맞바꿈. 검증·테스트에는 적용하지 않음)",
+        "interpretation": "84.8 → 87.1, 시드 간 편차도 1.1 → 0.6 으로 줄었다. lunge_ok 0.94 → 0.98, jack_ok 0.83 → 0.88. "
+                          "squat_half 는 0.86 → 0.81 로 조금 내려갔다. 새 영상을 찍지 않고 얻을 수 있는 변화는 좌우 방향뿐이라 깊이의 다양성은 늘지 않는다. "
+                          "남은 문제: 클래스마다 윈도우 수가 다르다 (lunge_ok 147개, lunge_half 55개, 팔 벌려 뛰기는 더 적다).",
+    },
+    {
+        "exp": Exp("E9_class_weight", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm", standardize=True,
+                   augment="mirror", class_weight=True),
+        "diagnosis": "[평가 이후] lunge_ok 는 영상 8개, 나머지 클래스는 4개씩이고 팔 벌려 뛰기는 영상이 짧아 윈도우가 가장 적다. "
+                     "손실을 윈도우 수대로 더하면 lunge_ok 를 맞히는 쪽으로 학습이 기운다 (테스트에서 lunge_half 를 lunge_ok 로 예측한 방향과 같다)",
+        "change": "학습 손실에 클래스 가중치 적용 (가중치 = 전체 윈도우 수 / (클래스 수 × 그 클래스의 윈도우 수))",
+        "interpretation": "87.1 → 88.2, macro-F1 85.7 → 87.6. jack_half 0.91 → 0.95, jack_ok 0.88 → 0.93, lunge_half 0.86 → 0.88. "
+                          "squat_ok 는 0.73 으로 그대로여서 squat_half 와의 혼동이 끝까지 남았다. "
+                          "E6~E9 는 영상 28개의 교차검증으로 고른 것이라 차이 일부는 우연일 수 있다 (실험 간 차이 1~2점, 편차 약 1점).",
+    },
 ]

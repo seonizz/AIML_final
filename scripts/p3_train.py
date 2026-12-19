@@ -19,7 +19,7 @@ import config  # noqa: E402
 from har.io import list_videos  # noqa: E402
 from har.models import count_params  # noqa: E402
 from har.pipeline import (Exp, featurize, fit, predict_proba, save_checkpoint, score,  # noqa: E402
-                               split_holdout, stack)
+                               split_holdout, stack, train_stack)
 from har.plots import plot_confusion, plot_curves, write_summary  # noqa: E402
 
 
@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=str(config.DATA_ROOT))
     ap.add_argument("--name", default="baseline_mlp")
-    ap.add_argument("--model", default="mlp", choices=["mlp", "cnn1d", "lstm"])
+    ap.add_argument("--model", default="mlp", choices=["mlp", "cnn1d", "cnn1d_max", "cnn1d_avgmax", "lstm"])
     ap.add_argument("--features", default="raw")
     ap.add_argument("--keypoints", default=config.KEYPOINTS, choices=["raw", "provided", "clean", "target"],
                     help="입력 좌표 종류 (har/postprocess.py)")
@@ -40,21 +40,24 @@ def main():
     ap.add_argument("--dropout", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=config.SEED)
     ap.add_argument("--full", action="store_true")
+    ap.add_argument("--augment", default="", choices=["", "mirror"], help="학습 윈도우에 좌우 반전 복사본을 더한다")
+    ap.add_argument("--class-weight", action="store_true", help="윈도우가 적은 클래스의 손실 가중치를 높인다")
     a = ap.parse_args()
 
     exp = Exp(a.name, a.model, a.features, a.seq_len, a.stride, a.frame_step, a.standardize,
-              a.epochs, a.lr, dropout=a.dropout, keypoints=a.keypoints)
+              a.epochs, a.lr, dropout=a.dropout, keypoints=a.keypoints, augment=a.augment, class_weight=a.class_weight)
     root = config.set_data_root(a.data_root)          # 여기서 config.CLASSES 가 폴더 이름으로 채워진다
     videos = list_videos(root / "raw_keypoints", config.CLASSES)
     if not videos:
         sys.exit(f"{root / 'raw_keypoints'} 에 키포인트 파일이 없습니다.")
     feats = featurize(videos, exp)
+    feats_m = featurize(videos, exp, mirrored=True) if exp.augment else None
     C = len(config.CLASSES)
     config.CKPT_DIR.mkdir(exist_ok=True); config.RESULT_DIR.mkdir(exist_ok=True)
 
     val_ids = []
     if a.full:
-        X, y, _ = stack(videos, feats, range(len(videos)))
+        X, y = train_stack(videos, feats, range(len(videos)), exp, feats_m)
         out = fit(exp, X, y, X, y, C, a.seed, verbose=True)      # 검증 자리에 학습 데이터를 넣은 것이라 val 값은 의미 없음
         state = out["model"].state_dict()
         print(f"\n학습 풀 전체 {len(videos)}개 영상, 윈도우 {len(y)}개로 학습 (마지막 에폭 저장)")
@@ -63,7 +66,7 @@ def main():
             tr, va = split_holdout(videos, seed=config.SEED)
         except ValueError as e:
             sys.exit(f"[중단] {e}. 영상 단위로 학습/검증을 나누려면 클래스마다 영상이 2개 이상 있어야 합니다.")
-        Xtr, ytr, _ = stack(videos, feats, tr)
+        Xtr, ytr = train_stack(videos, feats, tr, exp, feats_m)
         Xva, yva, vva = stack(videos, feats, va)
         val_ids = [videos[i]["video_id"] for i in va]
         print(f"train: 영상 {len(tr)}개 / 윈도우 {len(ytr)}개,  val: 영상 {len(va)}개 / 윈도우 {len(yva)}개,  "

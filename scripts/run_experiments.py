@@ -32,13 +32,14 @@ import config  # noqa: E402
 from experiments import EXPERIMENTS  # noqa: E402
 from har.io import list_videos  # noqa: E402
 from har.models import build_model, count_params  # noqa: E402
-from har.pipeline import (featurize, fit, latency_ms, predict_proba, score,  # noqa: E402
-                          split_kfold, split_where, stack)
+from har.pipeline import (Exp, featurize, fit, latency_ms, predict_proba, score,  # noqa: E402
+                          split_kfold, split_where, stack, train_stack)
 from har.plots import plot_confusion  # noqa: E402
 
 PROTOCOLS = {"kfold": "영상 단위 5-fold", "leave-view-out": "각도 제외", "leave-subject-out": "사람 제외",
              "leave-cond-out": "촬영 조건 제외"}
 KEYS = ("win_acc", "win_f1", "vid_acc", "vid_f1")
+LATER_FIELDS = {"augment": "", "class_weight": False}
 
 
 def get_folds(videos, leave_out, seed):
@@ -56,13 +57,14 @@ def run_one(exp, videos, leave_out, seeds):
     """실험 하나를 모든 시드와 fold 로 돌린다. 반환: 결과 dict (json 으로 저장할 수 있는 값만)."""
     C = len(config.CLASSES)
     feats = featurize(videos, exp)                           # 특징은 실험당 한 번만 계산
+    feats_m = featurize(videos, exp, mirrored=True) if "mirror" in exp.augment else None
     D = next(f.shape[-1] for f in feats if len(f))
     cm_sum = np.zeros((C, C), dtype=int)
     rows = []
     for seed in seeds:
         P, Y, V = [], [], []
         for fold_name, tr, va in get_folds(videos, leave_out, seed):
-            Xtr, ytr, _ = stack(videos, feats, tr)
+            Xtr, ytr = train_stack(videos, feats, tr, exp, feats_m)
             Xva, yva, vva = stack(videos, feats, va)
             out = fit(exp, Xtr, ytr, Xva, yva, C, seed)
             p = predict_proba(out["model"], Xva, out["mu"], out["sd"])
@@ -114,7 +116,8 @@ def write_table(cache_dir, out_path):
     for item in EXPERIMENTS:
         e = item["exp"]
         window = e.seq_len * e.frame_step / config.FPS
-        setting = f"{e.model}, 좌표 {e.keypoints}, 특징 {e.features}, 윈도우 {window:.1f}초" + (", 표준화" if e.standardize else "")
+        setting = f"{e.model}, 좌표 {e.keypoints}, 특징 {e.features}, 윈도우 {window:.1f}초" + (", 표준화" if e.standardize else "") \
+            + (", 좌우 반전 증강" if "mirror" in e.augment else "") + (", 클래스 가중치" if e.class_weight else "")
         row = [e.name, cell(item["diagnosis"]), cell(item["change"]), setting]
         for p in protos:
             r = results.get((p, e.name))
@@ -167,7 +170,9 @@ def main():
         exp = item["exp"]
         if only and not any(exp.name.startswith(o) for o in only):
             continue
-        key = {"config": {k: v for k, v in asdict(exp).items() if k != "note"}, "seeds": seeds,
+        # 나중에 추가한 설정(augment, class_weight)은 기본값일 때 키에서 빼서, 그 전에 저장한 결과를 그대로 쓴다
+        key = {"config": {k: v for k, v in asdict(exp).items()
+                          if k != "note" and not (k in LATER_FIELDS and v == LATER_FIELDS[k])}, "seeds": seeds,
                "classes": list(config.CLASSES), "videos": [v["video_id"] for v in videos]}
         f = cache_dir / f"{protocol}__{exp.name}.json"
         old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None

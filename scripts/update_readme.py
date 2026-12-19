@@ -45,16 +45,23 @@ def build(name="baseline_mlp") -> str:
     for label, m in (("검증 (val)", val), ("테스트 (학습에 쓰지 않은 영상)", test)):
         if m:
             out.append(f"| {label} | {m['n_videos']} | {m['n_windows']} | {m['win_acc']:.3f} | {m['win_f1']:.3f} | {m['vid_acc']:.3f} |")
-    final_name = next((f.stem.removeprefix("summary_val_") for f in sorted(config.RESULT_DIR.glob("summary_val_final_*.json"))), None)
-    if final_name:                              # 실험으로 정한 최종 모델 (p3_train.py --name final_...)
+    finals = [f.stem.removeprefix("summary_val_") for f in sorted(config.RESULT_DIR.glob("summary_val_final_*.json"))]
+    for i, final_name in enumerate(finals):     # 실험으로 정한 모델 (p3_train.py --name final_...). 이름순으로 마지막이 최종
         fv, ft = load(f"summary_val_{final_name}.json"), load(f"summary_test_{final_name}.json")
-        out += ["", f"**최종 모델** `{final_name}` ({fv['model']}, 특징 {fv['features']}. 실험 과정은 `results/experiments.md`)", "",
+        last = i == len(finals) - 1
+        title = "최종 모델" if last else "서술형 평가(12/17) 시점의 최종 모델"
+        out += ["", f"**{title}** `{final_name}` ({fv['model']}, 특징 {fv['features']}. 실험 과정은 `results/experiments.md`)", "",
                 "| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |", "|---|---|---|---|---|---|"]
         for label, m in (("검증 (val)", fv), ("테스트 (학습에 쓰지 않은 영상)", ft)):
             if m:
                 out.append(f"| {label} | {m['n_videos']} | {m['n_windows']} | {m['win_acc']:.3f} | {m['win_f1']:.3f} | {m['vid_acc']:.3f} |")
-        if ft:
+        if ft and last:
             out += ["", f'최종 모델의 테스트 혼동 행렬', "", f'<img src="results/cm_test_{final_name}.png" width="330">']
+    extra = config.RESULT_DIR / "test_extra_s2.md"
+    if extra.exists():                          # 학습에 없는 사람의 영상 (scripts/eval_extra_test.py)
+        rows = [ln for ln in extra.read_text(encoding="utf-8").splitlines() if ln.startswith("|")]
+        out += ["", "**다른 사람(s2) 영상** (학습에 없는 사람·장소. 평가 이후 추가. O/X 는 영상 단위 예측, 괄호는 확신도)", ""] + rows[:rows.index("| 모델 | 맞힌 영상 |")] \
+            + ["", "s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 점수가 아니다. `data/extra_test_s2/README.md`"]
     if test is None:
         out += ["", "테스트 영상(`data/test_keypoints/`)이 아직 없어 검증 결과만 있다."]
     m = test or val
