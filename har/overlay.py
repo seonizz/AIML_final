@@ -34,6 +34,28 @@ def draw_skeleton(frame, pts_px, color=(60, 200, 255)):
         cv2.circle(frame, tuple(pts[i]), t + 1, WHITE, -1, cv2.LINE_AA)
 
 
+def head_box(pts_px, shape):
+    """얼굴을 덮는 네모 (x0, y0, x1, y1). 포즈 키포인트의 얼굴 점(0~10)과 어깨·골반으로 크기를 정한다."""
+    face = pts_px[:11]
+    cx, cy = face.mean(0)
+    shoulder = np.linalg.norm(pts_px[11] - pts_px[12])
+    torso = np.linalg.norm((pts_px[11] + pts_px[12]) / 2 - (pts_px[23] + pts_px[24]) / 2)
+    r = max(0.45 * shoulder, 0.28 * torso, 1.3 * np.abs(face - [cx, cy]).max())
+    h, w = shape[:2]
+    x0, x1 = int(max(0, cx - r)), int(min(w, cx + r))
+    y0, y1 = int(max(0, cy - 1.25 * r)), int(min(h, cy + 1.05 * r))
+    return x0, y0, x1, y1
+
+
+def mosaic(frame, box, blocks=7):
+    """네모 영역을 굵은 모자이크로 바꾼다 (작게 줄였다가 다시 키움)."""
+    x0, y0, x1, y1 = box
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return
+    small = cv2.resize(frame[y0:y1, x0:x1], (blocks, max(2, int(blocks * (y1 - y0) / (x1 - x0)))), interpolation=cv2.INTER_AREA)
+    frame[y0:y1, x0:x1] = cv2.resize(small, (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST)
+
+
 def draw_panel(frame, classes, proba, true_cls=None, note=""):
     """왼쪽 위에 예측 라벨, 확신도, 클래스별 확률 막대를 그린다.
 
