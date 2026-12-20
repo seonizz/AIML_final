@@ -7,6 +7,7 @@ raw_keypoints/<클래스>/       학습·검증용 키포인트 (npz). 촬영 �
 test_keypoints/<클래스>/      테스트용 키포인트. 촬영 세션 d1 (다른 날, 다른 장소, 다른 옷). 학습, 검증, 모델 선택에 쓰지 않는다
 excluded_keypoints/<클래스>/  라벨 기준 밖이라 제외한 영상의 키포인트. 이유는 excluded.csv
 extra_test_s2/<클래스>/       학습에 없는 사람(s2)의 키포인트. 평가 이후(12/19) 추가. 설명은 extra_test_s2/README.md
+extra_test_d4/<클래스>/       얕게만 더 찍은 짧은 영상(본인, 12/20)의 키포인트. 테스트 전용. 설명은 extra_test_d4/README.md
 ```
 
 원본 영상은 사람이 찍혀 있어 올리지 않는다. 영상은 `raw_videos/<클래스>/`, `test_videos/<클래스>/` 에 두고
