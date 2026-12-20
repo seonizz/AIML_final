@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
 from har import postprocess as pp  # noqa: E402
 from har.io import load_raw  # noqa: E402
-from har.overlay import draw_panel, draw_skeleton, world_to_canvas  # noqa: E402
+from har.overlay import draw_panel, draw_skeleton, head_box, mosaic, world_to_canvas  # noqa: E402
 from har.stream import StreamingClassifier  # noqa: E402
 
 
@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--complexity", type=int, default=config.POSE_COMPLEXITY, choices=[0, 1, 2])
     ap.add_argument("--max-height", type=int, default=1080)
     ap.add_argument("--canvas", type=int, default=720, help="--keypoints 일 때 화면 한 변의 픽셀 수")
+    ap.add_argument("--mosaic-face", action="store_true", help="--video 일 때 얼굴을 모자이크로 가린다 (포즈 키포인트의 머리 위치 사용)")
     a = ap.parse_args()
     config.set_data_root(a.data_root)
 
@@ -95,7 +96,7 @@ def main():
             for _ in range(len(seq)):
                 yield np.full((a.canvas, a.canvas, 3), 24, dtype=np.uint8)
 
-    writer, rows, k, proba = None, [], 0, None
+    writer, rows, k, proba, face = None, [], 0, None, None
     for t, frame in enumerate(frames()):
         if t >= len(motion):
             break
@@ -111,6 +112,11 @@ def main():
             pts = None if not detected[t] else img[t] * [frame.shape[1], frame.shape[0]]
         else:
             pts = world_to_canvas(shown[t], a.canvas)
+        if a.video and a.mosaic_face:
+            if pts is not None:
+                face = head_box(pts, frame.shape)
+            if face is not None:                               # 포즈를 못 찾은 프레임은 직전 위치를 그대로 가린다
+                mosaic(frame, face)
         if pts is not None:
             draw_skeleton(frame, pts)
         draw_panel(frame, classes, proba, true_cls, note="" if detected[t] else "no pose")
