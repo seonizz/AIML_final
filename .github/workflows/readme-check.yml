@@ -1,0 +1,38 @@
+# README 에 적은 명령이 새로 내려받은 폴더에서 그대로 실행되는지 Windows 와 Linux 에서 확인한다.
+name: README 명령 실행 확인
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  run:
+    name: ${{ matrix.os }}, Python 3.10
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: 화면 라이브러리 설치 (Linux 서버에만 필요, OpenCV 가 사용)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0
+      - name: 설치 (README 1절)
+        run: pip install -r requirements.txt
+      - name: 올려 둔 최종 모델을 테스트 영상으로 평가 (README 바로 실행)
+        run: python scripts/p4_evaluate.py --ckpt checkpoints/final_v3.pth
+      - name: 테스트 결과가 README 의 숫자와 같은지 확인
+        run: python -c "import json; m=json.load(open('results/summary_test_final_v3.json', encoding='utf-8')); print(m['win_acc'], m['vid_acc']); assert abs(m['win_acc']-0.99) < 0.011 and m['vid_acc'] == 1.0"
+      - name: 데모 화면 만들기 (README 3절, 키포인트만 사용)
+        run: python scripts/p5_demo_overlay.py --keypoints data/test_keypoints/squat_ok/s1_mix_d1_01.npz --ckpt checkpoints/final_v3.pth
+      - name: 처음부터 다시 실행 p1_2 → p2 → p3 → p4 (README 2절)
+        run: python scripts/run_baseline.py
+      - name: 실험 표와 다른 사람 영상 평가
+        run: |
+          python scripts/run_experiments.py
+          python scripts/eval_extra_test.py
