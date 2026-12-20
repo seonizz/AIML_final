@@ -174,6 +174,7 @@ s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 �
 python scripts/analyze_errors.py                    # 헷갈린 클래스 쌍, 영상별 정확도, 틀린 구간의 시각
 python scripts/run_experiments.py                   # experiments.py 의 실험을 영상 단위 5-fold × 시드 3개로 비교
 python scripts/run_experiments.py --leave-out view  # 카메라 각도 하나를 빼고 학습해 처음 보는 각도로 검증
+python scripts/report_figures.py                   # 보고서에 넣은 그림을 results/report/ 에 다시 만든다 (영상 캡처 제외)
 ```
 
 실험은 `experiments.py` 에 적는다. 실험 하나는 앞 실험의 결과에서 찾은 문제 하나에 대해 한 가지만 바꾼 것이다.
