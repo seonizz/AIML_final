@@ -1,0 +1,117 @@
+{
+  "model": "cnn1d_max",
+  "features": "leg+arm",
+  "keypoints": "clean",
+  "best_epoch": 5,
+  "classes": [
+    "jack_half",
+    "jack_ok",
+    "lunge_half",
+    "lunge_ok",
+    "squat_half",
+    "squat_ok"
+  ],
+  "n_videos": 7,
+  "n_windows": 152,
+  "win_acc": 0.993421052631579,
+  "win_f1": 0.9885714285714285,
+  "vid_acc": 1.0,
+  "vid_f1": 1.0,
+  "per_class": {
+    "jack_half": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 30
+    },
+    "jack_ok": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 37
+    },
+    "lunge_half": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 14
+    },
+    "lunge_ok": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 41
+    },
+    "squat_half": {
+      "precision": 1.0,
+      "recall": 0.9444444444444444,
+      "f1": 0.9714285714285714,
+      "support": 18
+    },
+    "squat_ok": {
+      "precision": 0.9230769230769231,
+      "recall": 1.0,
+      "f1": 0.96,
+      "support": 12
+    }
+  },
+  "confusion_matrix_window": [
+    [
+      30,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      37,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      14,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      41,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      17,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      12
+    ]
+  ],
+  "videos": [
+    "jack_half/s1_mix_d2_05",
+    "jack_ok/s1_mix_d2_05",
+    "lunge_half/s1_mix_d2_03",
+    "lunge_ok/s1_mix_d2_01",
+    "lunge_ok/s1_mix_d2_05",
+    "squat_half/s1_mix_d2_01",
+    "squat_ok/s1_front_d0_01"
+  ]
+}

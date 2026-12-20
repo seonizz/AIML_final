@@ -1,0 +1,8 @@
+video_id,subject,view,true,pred,confidence,window_acc,n_windows,correct
+jack_half/s1_mix_d1_01,s1,mix,jack_half,jack_half,0.562,0.5,2,True
+jack_ok/s1_mix_d1_01,s1,mix,jack_ok,jack_ok,0.814,1.0,3,True
+lunge_half/s1_mix_d1_01,s1,mix,lunge_half,lunge_half,0.552,0.474,19,True
+lunge_ok/s1_mix_d1_01,s1,mix,lunge_ok,lunge_ok,0.999,1.0,20,True
+lunge_ok/s1_mix_d1_02,s1,mix,lunge_ok,lunge_ok,0.999,1.0,18,True
+squat_half/s1_mix_d1_01,s1,mix,squat_half,squat_half,0.931,0.944,18,True
+squat_ok/s1_mix_d1_01,s1,mix,squat_ok,squat_ok,0.951,0.95,20,True
