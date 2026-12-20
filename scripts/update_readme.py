@@ -62,6 +62,11 @@ def build(name="baseline_mlp") -> str:
         rows = [ln for ln in extra.read_text(encoding="utf-8").splitlines() if ln.startswith("|")]
         out += ["", "**다른 사람(s2) 영상** (학습에 없는 사람·장소. 평가 이후 추가. O/X 는 영상 단위 예측, 괄호는 확신도)", ""] + rows[:rows.index("| 모델 | 맞힌 영상 |")] \
             + ["", "s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 점수가 아니다. `data/extra_test_s2/README.md`"]
+    extra = config.RESULT_DIR / "test_extra_d4.md"
+    if extra.exists():                          # 얕게만 더 찍은 영상 (12/20)
+        rows = [ln for ln in extra.read_text(encoding="utf-8").splitlines() if ln.startswith("|")]
+        out += ["", "**얕게 추가 영상(d4)** (본인, 학습과 같은 방, 다른 날. 12/20 추가. 모델은 이 영상을 보기 전에 정한 그대로)", ""] + rows[:rows.index("| 모델 | 맞힌 영상 |")] \
+            + ["", "1~2회만 담은 짧은 구간이다. 2초보다 짧은 영상은 3초 윈도우 모델이 판정하지 못한다. `data/extra_test_d4/README.md`"]
     if test is None:
         out += ["", "테스트 영상(`data/test_keypoints/`)이 아직 없어 검증 결과만 있다."]
     m = test or val

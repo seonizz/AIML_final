@@ -20,8 +20,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(ROOT / "data" / "extra_test_s2"))
     ap.add_argument("--ckpts", default="checkpoints/baseline_mlp.pth,checkpoints/final_cnn1d.pth,checkpoints/diag_leg_cnn1d.pth,checkpoints/final_v2.pth")
+    ap.add_argument("--out", default="results/test_extra_s2.md")
+    ap.add_argument("--title", default="다른 사람(s2) 테스트 결과 (평가 이후 추가)")
     a = ap.parse_args()
-    lines = ["# 다른 사람(s2) 테스트 결과 (평가 이후 추가)", "",
+    lines = [f"# {a.title}", "",
              "영상마다 윈도우 확률을 평균해 가장 높은 클래스를 예측으로 했다. 괄호 안은 그 확률(확신도).", ""]
     ckpts = [ROOT / c for c in a.ckpts.split(",")]
     names = [c.stem for c in ckpts]
@@ -34,7 +36,7 @@ def main():
         for v, f in zip(videos, feats):
             key = (v["video_id"], v["cls"])
             if len(f) == 0:
-                rows.setdefault(key, {})[name] = "윈도우 없음 (영상이 3초보다 짧음)"
+                rows.setdefault(key, {})[name] = "윈도우 없음 (영상이 너무 짧음)"
                 continue
             avg = predict_proba(model, f, mu, sd).mean(0)
             pred = classes[int(avg.argmax())]
@@ -46,7 +48,7 @@ def main():
         lines.append(f"| {vid} | {cls} | " + " | ".join(r.get(n, "") for n in names) + " |")
     lines += ["", "| 모델 | 맞힌 영상 |", "|---|---|"]
     lines += [f"| {n} | {c[0]} / {c[1]} |" for n, c in correct.items()]
-    out = ROOT / "results" / "test_extra_s2.md"
+    out = ROOT / a.out
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\n저장: {out}")
