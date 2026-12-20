@@ -18,6 +18,7 @@ import config
 from har.features import build_features
 from har.io import load_keypoints
 from har.models import build_model, count_params
+from har.reps import windows_with_rep
 from har.windows import make_windows, mirror
 
 
@@ -40,6 +41,8 @@ class Exp:
     note: str = ""                # 메모 (결과에 영향 없음)
     augment: str = ""             # "" | "mirror"  학습 윈도우에 좌우를 뒤집은 복사본을 더한다 (검증·테스트에는 쓰지 않음)
     class_weight: bool = False    # 학습 손실에서 윈도우가 적은 클래스의 가중치를 높인다 (가중치 = 전체 / (클래스 수 × 그 클래스 윈도우 수))
+    windows: str = "all"          # all | rep_eval | rep.  rep_eval: 채점할 때만 반복의 극점이 담긴 윈도우를 쓴다 (학습은 전체)
+                                  #                        rep: 학습과 채점 모두 극점이 담긴 윈도우만 쓴다 (har/reps.py)
 
 
 def set_seed(seed: int):
@@ -52,14 +55,22 @@ def set_seed(seed: int):
 
 
 # ── 데이터 ───────────────────────────────────────────────────────────────────
-def featurize(videos: list[dict], exp: Exp, mirrored: bool = False) -> list[np.ndarray]:
+def featurize(videos: list[dict], exp: Exp, mirrored: bool = False, split: str = "eval") -> list[np.ndarray]:
     """영상마다 윈도우 특징 (N_i, L, D) 를 만든다. 윈도우가 하나도 안 나오는 짧은 영상은 N_i = 0.
 
     mirrored=True 면 좌우를 뒤집은 동작의 특징을 만든다 (학습 데이터 증강용).
+    split: 이 특징을 학습("train")에 쓸지 채점("eval")에 쓸지. exp.windows 가 rep_eval 이면 채점용에서만,
+           rep 이면 둘 다에서 반복의 극점이 담기지 않은 윈도우를 뺀다.
     """
+    rep_only = exp.windows == "rep" or (exp.windows == "rep_eval" and split == "eval")
     feats = []
     for v in videos:
-        w = make_windows(load_keypoints(v["path"], exp.keypoints), exp.seq_len, exp.stride, exp.frame_step)
+        motion = load_keypoints(v["path"], exp.keypoints)
+        w = make_windows(motion, exp.seq_len, exp.stride, exp.frame_step)
+        if rep_only and len(w):
+            keep = windows_with_rep(motion, v.get("cls"), len(w), exp.seq_len, exp.stride, exp.frame_step)
+            if keep.any() or split == "train":    # 채점용인데 극점이 잡힌 윈도우가 없는 짧은 영상은 그대로 둔다 (영상마다 예측은 내야 하므로)
+                w = w[keep]
         if len(w) == 0:
             if not mirrored:
                 print(f"  [경고] {v['video_id']}: 너무 짧아 윈도우 0개 (필요 프레임 {exp.seq_len * exp.frame_step})")

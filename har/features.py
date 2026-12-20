@@ -114,6 +114,20 @@ def arm_features(w: np.ndarray) -> np.ndarray:
     return np.stack(feats, axis=-1).astype(np.float32)
 
 
+def view_features(w: np.ndarray) -> np.ndarray:
+    """몸이 카메라에 대해 돌아선 방향을 나타내는 2개 값. (N, L, 33, 3) → (N, L, 2)
+
+    같은 깊이로 앉아도 정면에서는 무릎 굽힘이 작게 측정된다 (깊이 방향 좌표가 작게 추정되기 때문).
+    모델이 방향에 따라 다른 기준을 배울 수 있도록 방향 자체를 입력에 넣는다.
+      골반 오른쪽→왼쪽 벡터를 위에서 내려다본 방향각 θ 의 (cos θ, sin θ).
+      정면이면 (1, 0) 근처, 45° 돌면 (0.7, ±0.7) 근처. 윈도우 안의 중앙값 하나를 모든 시점에 넣는다.
+    """
+    hip_vec = np.median(w[:, :, L_HIP] - w[:, :, R_HIP], axis=1)      # (N, 3)
+    theta = np.arctan2(hip_vec[:, 2], hip_vec[:, 0])
+    f = np.stack([np.cos(theta), np.sin(theta)], axis=-1)             # (N, 2)
+    return np.repeat(f[:, None, :], w.shape[1], axis=1).astype(np.float32)
+
+
 def velocity(f: np.ndarray) -> np.ndarray:
     """프레임 간 차분. (N, L, D) → (N, L, D). 첫 프레임은 이전 값이 없으므로 0."""
     v = np.zeros_like(f)
@@ -124,7 +138,7 @@ def velocity(f: np.ndarray) -> np.ndarray:
 def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
     """spec 문자열에 따라 특징을 이어 붙인다. (N, L, 33, 3) → (N, L, D)"""
     parts = spec.split("+")
-    unknown = set(parts) - {"raw", "norm", "angle", "leg", "arm", "vel"}
+    unknown = set(parts) - {"raw", "norm", "angle", "leg", "arm", "view", "vel"}
     if unknown:
         raise ValueError(f"알 수 없는 특징: {unknown}")
     N, L = w.shape[:2]
@@ -141,6 +155,8 @@ def build_features(w: np.ndarray, spec: str = "raw") -> np.ndarray:
         blocks.append(joint_angles(w)[..., LEG_IDX])
     if "arm" in parts:
         blocks.append(arm_features(w))
+    if "view" in parts:
+        blocks.append(view_features(w))
     if not blocks:
         raise ValueError("raw / norm / angle / leg / arm 중 하나는 있어야 한다")
     f = np.concatenate(blocks, axis=-1)
