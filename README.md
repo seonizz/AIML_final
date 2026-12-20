@@ -48,6 +48,7 @@ python scripts/p4_evaluate.py          # 학습에 쓰지 않은 테스트 영�
 python scripts/p3_train.py --name final_v2 --model cnn1d_max --features leg+arm --frame-step 3 --stride 5 --standardize --augment mirror --class-weight
 python scripts/p4_evaluate.py --ckpt checkpoints/final_v2.pth
 python scripts/eval_extra_test.py      # 학습에 없는 사람(s2)의 영상으로 모델 비교
+python scripts/eval_extra_test.py --dir data/extra_test_d4 --out results/test_extra_d4.md   # 얕게만 더 찍은 영상(12/20)
 
 # 서술형 평가(12/17) 시점의 최종 모델 (실험 E1~E5 의 결과)
 python scripts/p3_train.py --name final_cnn1d --model cnn1d --features angle+arm --frame-step 3 --stride 5 --standardize
@@ -72,7 +73,7 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 ## 4. 결과 요약
 
 <!-- RESULTS:START -->
-자동 생성: `scripts/update_readme.py` (2026-12-19)
+자동 생성: `scripts/update_readme.py` (2026-12-20)
 
 **데이터** (영상 수. 분할은 영상 단위)
 
@@ -123,6 +124,17 @@ python scripts/p5_demo_overlay.py --video <영상 경로>
 
 s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 점수가 아니다. `data/extra_test_s2/README.md`
 
+**얕게 추가 영상(d4)** (본인, 학습과 같은 방, 다른 날. 12/20 추가. 모델은 이 영상을 보기 전에 정한 그대로)
+
+| 영상 | 정답 | baseline_mlp | final_cnn1d | diag_leg_cnn1d | final_v2 |
+|---|---|---|---|---|---|
+| lunge_half/s1_front_d4_01 | lunge_half | X lunge_ok (0.94) | O lunge_half (0.77) | O lunge_half (0.86) | O lunge_half (0.84) |
+| lunge_half/s1_front_d4_02 | lunge_half | X lunge_ok (0.67) | O lunge_half (0.93) | O lunge_half (1.00) | O lunge_half (0.93) |
+| squat_half/s1_front_d4_01 | squat_half | O squat_half (0.45) | O squat_half (1.00) | O squat_half (1.00) | O squat_half (1.00) |
+| squat_half/s1_front_d4_03 | squat_half | X squat_ok (0.43) | 윈도우 없음 (영상이 너무 짧음) | 윈도우 없음 (영상이 너무 짧음) | 윈도우 없음 (영상이 너무 짧음) |
+
+1~2회만 담은 짧은 구간이다. 2초보다 짧은 영상은 3초 윈도우 모델이 판정하지 못한다. `data/extra_test_d4/README.md`
+
 베이스라인의 클래스별 지표 (테스트, 윈도우 단위)
 
 | 클래스 | precision | recall | F1 | 윈도우 수 |
@@ -151,7 +163,7 @@ s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 �
 실험 기록 (진단, 바꾼 것, 결과, 해석): [`results/experiments.md`](results/experiments.md)
 <!-- RESULTS:END -->
 
-## 평가 이후 변경 사항 (12/17 서술형 평가 뒤, 12/19)
+## 평가 이후 변경 사항 (12/17 서술형 평가 뒤, 12/19~12/20)
 
 서술형 평가 때의 최종 모델은 `final_cnn1d` (실험 E1~E5) 이다. 그 뒤에 바꾼 것과 이유:
 
@@ -164,6 +176,7 @@ s2 영상은 실패 원인을 찾는 데 썼으므로(E6) 독립된 테스트 �
 | 실험 E9: 학습 손실에 클래스 가중치 | 클래스마다 윈도우 수가 달라 가장 많은 lunge_ok 쪽으로 학습이 기운다 |
 | 최종 모델을 `final_v2` 로 교체 | 교차검증 81.8 → 88.2, 기존 테스트 영상 7개 중 6개 → 7개 |
 | 윈도우 길이의 2/3 이상인 짧은 영상은 마지막 자세를 이어 붙여 윈도우 1개를 만듦 (`har/windows.py`) | 3초가 안 되는 영상(s2 의 2.8초 구간)은 예측을 낼 수 없었다 |
+| 얕게 영상 5개 구간 추가 (12/20) → `data/extra_test_d4/` | 얕게 클래스의 테스트 영상이 운동마다 1개뿐이었다. 테스트에만 쓰고 학습과 모델은 그대로 두었다 |
 
 남은 실패: s2 의 스쿼트 얕게(무릎 63°, 2.8초)는 `final_v2` 도 깊게로 예측한다. 팔 특징을 학습 평균값으로 바꿔 넣어도 예측이 바뀌지 않아
 팔 자세(s2 는 손을 가슴 앞에 모으고, 학습 데이터는 팔을 앞으로 든다)만의 문제는 아니다. 영상이 짧아 서 있는 구간이 거의 없는 점이 학습 윈도우와 다르다. 원인은 확정하지 못했다.
