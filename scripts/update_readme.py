@@ -49,12 +49,15 @@ def build(name="baseline_mlp") -> str:
     for i, final_name in enumerate(finals):     # 실험으로 정한 모델 (p3_train.py --name final_...). 이름순으로 마지막이 최종
         fv, ft = load(f"summary_val_{final_name}.json"), load(f"summary_test_{final_name}.json")
         last = i == len(finals) - 1
-        title = "최종 모델" if last else "서술형 평가(12/17) 시점의 최종 모델"
+        title = "최종 모델" if last else ("서술형 평가(12/17) 시점의 최종 모델" if i == 0 else "평가 이후 중간 모델")
         out += ["", f"**{title}** `{final_name}` ({fv['model']}, 특징 {fv['features']}. 실험 과정은 `results/experiments.md`)", "",
                 "| 평가 | 영상 수 | 윈도우 수 | 윈도우 정확도 | 윈도우 macro-F1 | 영상 정확도 |", "|---|---|---|---|---|---|"]
-        for label, m in (("검증 (val)", fv), ("테스트 (학습에 쓰지 않은 영상)", ft)):
+        rep = load(f"summary_test_{final_name}_rep.json")   # p4_evaluate.py --rep-only: 반복의 극점이 담긴 윈도우만 다시 채점
+        for label, m in (("검증 (val)", fv), ("테스트 (학습에 쓰지 않은 영상)", ft), ("테스트, 반복이 담긴 윈도우만", rep)):
             if m:
                 out.append(f"| {label} | {m['n_videos']} | {m['n_windows']} | {m['win_acc']:.3f} | {m['win_f1']:.3f} | {m['vid_acc']:.3f} |")
+        if last and ft and rep is None and len(finals) > 1:
+            out += ["", "이 모델은 반복의 극점이 담긴 윈도우만으로 학습하고 채점했다 (실험 E11, E12). 위 모델들의 같은 기준 결과는 '테스트, 반복이 담긴 윈도우만' 줄이다."]
         if ft and last:
             out += ["", f'최종 모델의 테스트 혼동 행렬', "", f'<img src="results/cm_test_{final_name}.png" width="330">']
     extra = config.RESULT_DIR / "test_extra_s2.md"

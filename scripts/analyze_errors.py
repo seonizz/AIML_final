@@ -12,6 +12,7 @@
 검증 영상은 체크포인트에 기록된 목록을 쓴다. 그 모델이 학습 때 한 번도 보지 않은 영상이다.
 """
 import argparse
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -21,7 +22,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
-from har.io import list_videos  # noqa: E402
+from har.io import list_videos, load_keypoints  # noqa: E402
+from har.reps import windows_with_rep  # noqa: E402
 from har.pipeline import checkpoint_val_videos, featurize, load_checkpoint, predict_proba, stack  # noqa: E402
 
 
@@ -60,6 +62,8 @@ def main():
     if not videos:
         sys.exit(f"{a.split} 영상이 없습니다.")
 
+    rep_model = exp.windows != "all"                     # 반복의 극점이 담긴 윈도우로 학습한 모델
+    exp = replace(exp, windows="all")                    # 윈도우 번호와 시각이 맞도록 전체 윈도우로 예측한 뒤 has_rep 으로 가린다
     feats = featurize(videos, exp)
     X, y, vid = stack(videos, feats, range(len(videos)))
     proba = predict_proba(model, X, mu, sd)
@@ -69,16 +73,20 @@ def main():
     span = ((exp.seq_len - 1) * exp.frame_step + 1) / config.FPS
     rows = []
     for i, v in enumerate(videos):
+        has_rep = windows_with_rep(load_keypoints(v["path"], exp.keypoints), v["cls"], int((vid == i).sum()),
+                                   exp.seq_len, exp.stride, exp.frame_step)
         for k, j in enumerate(np.flatnonzero(vid == i)):
             start = k * exp.stride * exp.frame_step / config.FPS
             rows.append({"video_id": v["video_id"], "subject": v["subject"], "view": v["view"], "cond": v["cond"],
-                         "window": k, "start_s": round(start, 2), "end_s": round(start + span, 2),
+                         "window": k, "start_s": round(start, 2), "end_s": round(start + span, 2), "has_rep": bool(has_rep[k]),
                          "true": v["cls"], "pred": classes[int(pred[j])], "confidence": round(float(proba[j].max()), 3),
                          "p_true": round(float(proba[j, v["label"]]), 3)})
     df = pd.DataFrame(rows)
     df["correct"] = df["true"] == df["pred"]
     config.RESULT_DIR.mkdir(exist_ok=True)
     df.to_csv(config.RESULT_DIR / f"windows_{a.split}_{exp.name}.csv", index=False)
+    if rep_model:                                        # 아래 요약은 그 모델을 채점한 윈도우(극점이 담긴 것)로만 만든다
+        df = df[df["has_rep"]].reset_index(drop=True)
 
     out = [f"# 오답 분석: {exp.name} ({'검증' if a.split == 'val' else '테스트'} 영상 {len(videos)}개, 윈도우 {len(df)}개)", "",
            f"설정: {exp.model}, 좌표 {exp.keypoints}, 특징 {exp.features}, 윈도우 {span:.1f}초", "",

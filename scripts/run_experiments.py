@@ -39,7 +39,7 @@ from har.plots import plot_confusion  # noqa: E402
 PROTOCOLS = {"kfold": "영상 단위 5-fold", "leave-view-out": "각도 제외", "leave-subject-out": "사람 제외",
              "leave-cond-out": "촬영 조건 제외"}
 KEYS = ("win_acc", "win_f1", "vid_acc", "vid_f1")
-LATER_FIELDS = {"augment": "", "class_weight": False}
+LATER_FIELDS = {"augment": "", "class_weight": False, "windows": "all"}
 
 
 def get_folds(videos, leave_out, seed):
@@ -57,14 +57,15 @@ def run_one(exp, videos, leave_out, seeds):
     """실험 하나를 모든 시드와 fold 로 돌린다. 반환: 결과 dict (json 으로 저장할 수 있는 값만)."""
     C = len(config.CLASSES)
     feats = featurize(videos, exp)                           # 특징은 실험당 한 번만 계산
-    feats_m = featurize(videos, exp, mirrored=True) if "mirror" in exp.augment else None
+    feats_tr = featurize(videos, exp, split="train") if exp.windows == "rep_eval" else feats   # 학습용 (rep_eval 이면 전체 윈도우)
+    feats_m = featurize(videos, exp, mirrored=True, split="train") if "mirror" in exp.augment else None
     D = next(f.shape[-1] for f in feats if len(f))
     cm_sum = np.zeros((C, C), dtype=int)
     rows = []
     for seed in seeds:
         P, Y, V = [], [], []
         for fold_name, tr, va in get_folds(videos, leave_out, seed):
-            Xtr, ytr = train_stack(videos, feats, tr, exp, feats_m)
+            Xtr, ytr = train_stack(videos, feats_tr, tr, exp, feats_m)
             Xva, yva, vva = stack(videos, feats, va)
             out = fit(exp, Xtr, ytr, Xva, yva, C, seed)
             p = predict_proba(out["model"], Xva, out["mu"], out["sd"])
@@ -117,7 +118,8 @@ def write_table(cache_dir, out_path):
         e = item["exp"]
         window = e.seq_len * e.frame_step / config.FPS
         setting = f"{e.model}, 좌표 {e.keypoints}, 특징 {e.features}, 윈도우 {window:.1f}초" + (", 표준화" if e.standardize else "") \
-            + (", 좌우 반전 증강" if "mirror" in e.augment else "") + (", 클래스 가중치" if e.class_weight else "")
+            + (", 좌우 반전 증강" if "mirror" in e.augment else "") + (", 클래스 가중치" if e.class_weight else "") \
+            + {"all": "", "rep_eval": ", 채점은 반복이 담긴 윈도우만", "rep": ", 학습과 채점 모두 반복이 담긴 윈도우만"}[e.windows]
         row = [e.name, cell(item["diagnosis"]), cell(item["change"]), setting]
         for p in protos:
             r = results.get((p, e.name))

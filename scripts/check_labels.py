@@ -22,23 +22,10 @@ sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
 from har.features import joint_angles  # noqa: E402
 from har.io import list_videos, load_keypoints  # noqa: E402
+from har.reps import signal  # noqa: E402
 
 L_SH, R_SH, L_WR, R_WR, L_HIP, R_HIP = 11, 12, 15, 16, 23, 24
 OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b}
-
-
-def signal(motion, metric):
-    """프레임별 측정값 (T,)."""
-    if metric == "knee":
-        a = joint_angles(motion[None])[0]                    # (T, 9): 0, 1 = 왼쪽·오른쪽 무릎 굽힘 (라디안)
-        return np.degrees(np.maximum(a[:, 0], a[:, 1]))
-    if metric == "wrist_up":
-        sh = (motion[:, L_SH] + motion[:, R_SH]) / 2
-        hip = (motion[:, L_HIP] + motion[:, R_HIP]) / 2
-        torso = np.median(np.linalg.norm(sh - hip, axis=1))
-        wrist_y = (motion[:, L_WR, 1] + motion[:, R_WR, 1]) / 2
-        return (wrist_y - sh[:, 1]) / torso
-    raise ValueError(metric)
 
 
 def rep_peaks(x, fps=config.FPS):

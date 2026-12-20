@@ -19,7 +19,7 @@ from har.pipeline import featurize, load_checkpoint, predict_proba  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(ROOT / "data" / "extra_test_s2"))
-    ap.add_argument("--ckpts", default="checkpoints/baseline_mlp.pth,checkpoints/final_cnn1d.pth,checkpoints/diag_leg_cnn1d.pth,checkpoints/final_v2.pth")
+    ap.add_argument("--ckpts", default="checkpoints/baseline_mlp.pth,checkpoints/final_cnn1d.pth,checkpoints/diag_leg_cnn1d.pth,checkpoints/final_v2.pth,checkpoints/final_v3.pth")
     ap.add_argument("--out", default="results/test_extra_s2.md")
     ap.add_argument("--title", default="다른 사람(s2) 테스트 결과 (평가 이후 추가)")
     a = ap.parse_args()

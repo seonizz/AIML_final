@@ -42,16 +42,18 @@ def main():
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--augment", default="", choices=["", "mirror"], help="학습 윈도우에 좌우 반전 복사본을 더한다")
     ap.add_argument("--class-weight", action="store_true", help="윈도우가 적은 클래스의 손실 가중치를 높인다")
+    ap.add_argument("--windows", default="all", choices=["all", "rep"],
+                    help="rep: 반복의 극점이 담기지 않은 윈도우(서 있는 구간)를 학습과 검증에서 뺀다")
     a = ap.parse_args()
 
     exp = Exp(a.name, a.model, a.features, a.seq_len, a.stride, a.frame_step, a.standardize,
-              a.epochs, a.lr, dropout=a.dropout, keypoints=a.keypoints, augment=a.augment, class_weight=a.class_weight)
+              a.epochs, a.lr, dropout=a.dropout, keypoints=a.keypoints, augment=a.augment, class_weight=a.class_weight, windows=a.windows)
     root = config.set_data_root(a.data_root)          # 여기서 config.CLASSES 가 폴더 이름으로 채워진다
     videos = list_videos(root / "raw_keypoints", config.CLASSES)
     if not videos:
         sys.exit(f"{root / 'raw_keypoints'} 에 키포인트 파일이 없습니다.")
     feats = featurize(videos, exp)
-    feats_m = featurize(videos, exp, mirrored=True) if exp.augment else None
+    feats_m = featurize(videos, exp, mirrored=True, split="train") if exp.augment else None
     C = len(config.CLASSES)
     config.CKPT_DIR.mkdir(exist_ok=True); config.RESULT_DIR.mkdir(exist_ok=True)
 

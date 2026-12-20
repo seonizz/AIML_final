@@ -8,6 +8,7 @@
   cm_test_<이름>.png    혼동 행렬
 """
 import argparse
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -26,11 +27,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=str(config.DATA_ROOT))
     ap.add_argument("--ckpt", default=None, help="기본: <체크포인트 폴더>/baseline_mlp.pth")
+    ap.add_argument("--rep-only", action="store_true",
+                    help="반복의 극점이 담긴 윈도우만 채점한다 (전체 윈도우로 학습한 모델을 같은 기준으로 비교할 때). 결과 이름에 _rep 이 붙는다")
     a = ap.parse_args()
     root = config.set_data_root(a.data_root)
     a.ckpt = a.ckpt or str(config.CKPT_DIR / "baseline_mlp.pth")
 
     model, exp, mu, sd, classes = load_checkpoint(a.ckpt)
+    if a.rep_only and exp.windows == "all":
+        exp = replace(exp, windows="rep_eval", name=exp.name + "_rep")
     videos = list_videos(root / "test_keypoints", classes)
     if not videos:
         sys.exit("test_keypoints 에 파일이 없습니다.")

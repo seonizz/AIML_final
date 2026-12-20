@@ -20,7 +20,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import config  # noqa: E402
 from check_labels import signal  # noqa: E402
 from har.io import list_videos, load_keypoints  # noqa: E402
-from har.pipeline import featurize, load_checkpoint  # noqa: E402
+from har.pipeline import featurize, load_checkpoint, predict_proba  # noqa: E402
+from har.reps import rep_frames, windows_with_rep  # noqa: E402
 
 OUT = ROOT / "results" / "report"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -173,7 +174,7 @@ def fig_recall():
 def fig_cm():
     fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.0))
     out = {}
-    for ax, (name, title) in zip(axes, (("baseline_mlp", "베이스라인 MLP"), ("final_cnn1d", "평가 시점 모델 (E5)"), ("final_v2", "최종 모델 (E9)"))):
+    for ax, (name, title) in zip(axes, (("baseline_mlp", "베이스라인 MLP"), ("final_cnn1d", "평가 시점 모델 (E5)"), ("final_v3", "최종 모델 (E12), 반복이 담긴 윈도우"))):
         d = json.loads((RES / f"summary_test_{name}.json").read_text(encoding="utf-8"))
         cls = d["classes"]; idx = [cls.index(c) for c in ORDER]
         cm = np.array(d["confusion_matrix_window"], dtype=float)[np.ix_(idx, idx)]
@@ -197,25 +198,79 @@ def fig_cm():
     return out
 
 
+def window_table(name, v):
+    """한 영상의 모든 윈도우에 대한 예측. 열: center(초), correct, has_rep, conf"""
+    from dataclasses import replace
+    model, exp, mu, sd, classes = load_checkpoint(ROOT / "checkpoints" / f"{name}.pth")
+    exp = replace(exp, windows="all")
+    f = featurize([v], exp)[0]
+    p = predict_proba(model, f, mu, sd)
+    has = windows_with_rep(load_keypoints(v["path"], exp.keypoints), v["cls"], len(f), exp.seq_len, exp.stride, exp.frame_step)
+    start = np.arange(len(f)) * exp.stride * exp.frame_step / 30.0
+    return pd.DataFrame({"center": start + exp.seq_len * exp.frame_step / 60.0, "correct": p.argmax(1) == v["label"],
+                         "has_rep": has, "conf": p.max(1), "pred": [classes[k] for k in p.argmax(1)]})
+
+
+def window_strip(ax, w, label):
+    for _, r in w.iterrows():
+        ax.barh(0, 0.46, left=r.center - 0.23, color=BLUE if r.correct else RED, height=0.8, alpha=1.0 if r.has_rep else 0.28)
+    k = w[w.has_rep]
+    ax.set_yticks([0]); ax.set_yticklabels([f"{label}\n{int(k.correct.sum())} / {len(k)}"], fontsize=9.5); ax.set_ylim(-0.6, 0.6)
+    ax.spines["left"].set_visible(False); ax.tick_params(axis="y", length=0)
+
+
 def fig_fail_lunge():
     v = next(x for x in test if x["cls"] == "lunge_half")
     _, s, _ = measure(v)
     t = np.arange(len(s)) / 30.0
-    fig, axes = plt.subplots(3, 1, figsize=(11.5, 4.3), sharex=True, gridspec_kw={"height_ratios": [3.2, 0.55, 0.55], "hspace": 0.12})
+    fig, axes = plt.subplots(4, 1, figsize=(11.5, 4.7), sharex=True, gridspec_kw={"height_ratios": [3.0, 0.5, 0.5, 0.5], "hspace": 0.12})
     ax = axes[0]
     ax.plot(t, s, color=NAVY, lw=1.8)
     ax.axhspan(80, 90, color="#F1D9DD"); ax.axhline(80, color=RED, ls="--", lw=1)
     ax.text(t[-1], 85, "기준 사이 (80~90°)", color=RED, fontsize=9, ha="right", va="center")
     ax.set_ylabel("무릎 굽힘 (°)"); ax.set_title("테스트의 런지 얕게 영상: 무릎 각도와 윈도우별 예측")
-    for ax, name, lab in ((axes[1], "final_cnn1d", "평가 시점 모델"), (axes[2], "final_v2", "최종 모델")):
-        w = pd.read_csv(RES / f"windows_test_{name}.csv"); w = w[w.video_id == v["video_id"]]
-        for _, r in w.iterrows():
-            c = (r.start_s + r.end_s) / 2
-            ax.barh(0, 0.46, left=c - 0.23, color=BLUE if r.correct else RED, height=0.8)
-        ax.set_yticks([0]); ax.set_yticklabels([f"{lab}\n{w.correct.mean() * 100:.0f}% 정답"], fontsize=9.5); ax.set_ylim(-0.6, 0.6)
-        ax.spines["left"].set_visible(False); ax.tick_params(axis="y", length=0)
-    axes[2].set_xlabel("시간 (초). 막대는 윈도우 가운데 시각, 파랑은 런지 얕게로 맞힘, 빨강은 런지 깊게로 틀림")
+    out = {}
+    for ax, name, lab in ((axes[1], "final_cnn1d", "평가 시점 (E5)"), (axes[2], "final_v2", "E9"), (axes[3], "final_v3", "최종 (E12)")):
+        w = window_table(name, v)
+        window_strip(ax, w, lab)
+        k = w[w.has_rep]
+        out[name] = {"all": [int(w.correct.sum()), len(w)], "rep": [int(k.correct.sum()), len(k)],
+                     "conf_wrong": float(k.conf[~k.correct].mean()) if (~k.correct).any() else None, "conf_right": float(k.conf[k.correct].mean())}
+    axes[3].set_xlabel("시간 (초). 막대는 윈도우 가운데 시각, 파랑은 맞힘, 빨강은 런지 깊게로 틀림, 옅은 막대는 반복이 담기지 않은 윈도우 (왼쪽 숫자에서 제외)")
     save(fig, "fig_fail_lunge.png")
+    return out
+
+
+def fig_rep():
+    """반복이 담기지 않은 윈도우: 학습 영상 하나의 예와 클래스별 수, 그 윈도우에서의 E9 정확도."""
+    v = next(x for x in train if x["video_id"] == "squat_ok/s1_mix_d2_01")
+    motion = load_keypoints(v["path"], "clean")
+    s = signal(motion, "knee"); t = np.arange(len(s)) / 30.0
+    peaks = rep_frames(s)
+    n = (len(s) // 3 - 30) // 5 + 1
+    has = windows_with_rep(motion, v["cls"], n, 30, 5, 3)
+    fig = plt.figure(figsize=(12.5, 3.5))
+    gs = fig.add_gridspec(2, 2, width_ratios=[2.5, 1], height_ratios=[3.2, 0.6], hspace=0.12, wspace=0.2)
+    ax = fig.add_subplot(gs[0, 0]); ax2 = fig.add_subplot(gs[1, 0], sharex=ax); bx = fig.add_subplot(gs[:, 1])
+    ax.plot(t, s, color=NAVY, lw=1.8); ax.plot(t[peaks], s[peaks], "o", color=RED, ms=6, label="반복의 극점")
+    ax.set_ylabel("무릎 굽힘 (°)"); ax.set_title("스쿼트 깊게 학습 영상 하나: 앞 8초는 서 있는 구간", loc="left")
+    ax.legend(frameon=False, fontsize=9.5, loc="upper left"); plt.setp(ax.get_xticklabels(), visible=False)
+    for k in range(n):
+        c = k * 0.5 + 1.5
+        ax2.barh(0, 0.46, left=c - 0.23, color=BLUE if has[k] else GRAY, height=0.8)
+    ax2.set_yticks([0]); ax2.set_yticklabels(["3초 윈도우"], fontsize=9.5); ax2.set_ylim(-0.6, 0.6)
+    ax2.spines["left"].set_visible(False); ax2.tick_params(axis="y", length=0)
+    ax2.set_xlabel("시간 (초). 파랑은 극점이 담긴 윈도우, 회색은 담기지 않은 윈도우 (라벨은 둘 다 스쿼트 깊게)")
+    a = np.array(json.loads((RES / "experiments" / "kfold__E9_class_weight.json").read_text(encoding="utf-8"))["cm"], dtype=float)
+    b = np.array(json.loads((RES / "experiments" / "kfold__E11_rep_eval.json").read_text(encoding="utf-8"))["cm"], dtype=float)
+    acc_rep = np.trace(b) / b.sum() * 100; acc_no = (np.trace(a) - np.trace(b)) / (a.sum() - b.sum()) * 100
+    bars = bx.bar(["극점이 담긴\n윈도우 (394개)", "담기지 않은\n윈도우 (54개)"], [acc_rep, acc_no], color=[BLUE, GRAY], width=0.55)
+    bx.bar_label(bars, fmt="%.1f%%", fontsize=11, fontweight="bold", color=NAVY)
+    bx.set_ylim(0, 110); bx.set_ylabel("E9 의 윈도우 정확도 (%)"); bx.set_title("같은 모델(E9)의 정확도", fontsize=11)
+    save(fig, "fig_rep.png")
+    per = {c: [int(a[i].sum() / 3), int(b[i].sum() / 3), int(a[i].sum() - a[i, i]), int(b[i].sum() - b[i, i])] for i, c in enumerate(CLASSES)}
+    return {"acc_rep": float(acc_rep), "acc_norep": float(acc_no), "per_class_all_rep_wrongall_wrongrep": per,
+            "E9_wrong": int(a.sum() - np.trace(a)), "E9_wrong_rep": int(b.sum() - np.trace(b))}
 
 
 def fig_s2():
@@ -283,12 +338,12 @@ def fig_arch():
             x += w + 0.3
     row(2.2, "베이스라인 MLP", [("입력 (30, 99)\n1초, 좌표", 1.5), ("Flatten\n2,970", 1.2), ("Linear 128\nReLU", 1.4), ("Linear 64\nReLU", 1.4), ("Linear 6", 1.2)], GRAY)
     row(1.1, "평가 시점 (E5)", [("입력 (30, 15)\n3초, 각도 9 + 팔 6", 1.9), ("Conv1d 15→64\nk=5, ReLU", 1.6), ("Conv1d 64→64\nk=5, ReLU", 1.6), ("시간축 평균", 1.4), ("Linear 6", 1.2)], BLUE)
-    row(0.0, "최종 (E9)", [("입력 (30, 11)\n3초, 다리 5 + 팔 6", 1.9), ("Conv1d 11→64\nk=5, ReLU", 1.6), ("Conv1d 64→64\nk=5, ReLU", 1.6), ("시간축 최댓값", 1.4), ("Linear 6", 1.2)], TEAL)
+    row(0.0, "최종 (E12)", [("입력 (30, 11)\n3초, 다리 5 + 팔 6", 1.9), ("Conv1d 11→64\nk=5, ReLU", 1.6), ("Conv1d 64→64\nk=5, ReLU", 1.6), ("시간축 최댓값", 1.4), ("Linear 6", 1.2)], TEAL)
     save(fig, "fig_arch.png")
 
 
 if __name__ == "__main__":
     fig_label(); info = {"preproc": fig_preproc()}; fig_window()
-    info["exp"] = fig_progress(); info["recall"] = fig_recall().round(3).tolist(); fig_cm(); fig_fail_lunge(); info["s2"] = fig_s2(); info["view"] = fig_view(); fig_arch()
+    info["exp"] = fig_progress(); info["recall"] = fig_recall().round(3).tolist(); fig_cm(); info["fail_lunge"] = fig_fail_lunge(); info["rep"] = fig_rep(); info["s2"] = fig_s2(); info["view"] = fig_view(); fig_arch()
     (OUT / "numbers.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(info, ensure_ascii=False)[:1500])

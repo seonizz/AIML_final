@@ -99,4 +99,34 @@ EXPERIMENTS = [
                           "squat_ok 는 0.73 으로 그대로여서 squat_half 와의 혼동이 끝까지 남았다. "
                           "E6~E9 는 영상 28개의 교차검증으로 고른 것이라 차이 일부는 우연일 수 있다 (실험 간 차이 1~2점, 편차 약 1점).",
     },
+    {
+        "exp": Exp("E10_view", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm+view", standardize=True,
+                   augment="mirror", class_weight=True),
+        "diagnosis": "[평가 이후, 12/20] 같은 영상 안에서 정면 구간의 무릎 굽힘이 45° 구간보다 약 21° 작게 측정된다 "
+                     "(squat_ok 90° 대 112°, squat_half 60° 대 81°). squat_ok recall 0.73 의 원인이 이것이라고 가정했다",
+        "change": "입력에 몸이 돌아선 방향 2개 값 추가 (골반 좌우 축 방향각의 cos, sin). 11 → 13차원",
+        "interpretation": "88.2 → 89.3 으로 차이가 시드 편차(약 1점) 수준이고 squat_ok recall 은 0.73 → 0.72 로 그대로였다. "
+                          "squat_ok 가 낮은 이유는 촬영 방향이 아니었다. 채택하지 않음. 다음: E9 가 틀린 squat_ok 윈도우를 하나씩 확인한다",
+    },
+    {
+        "exp": Exp("E11_rep_eval", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm", standardize=True,
+                   augment="mirror", class_weight=True, windows="rep_eval"),
+        "diagnosis": "[평가 이후, 12/20] E9 교차검증에서 squat_ok 를 틀린 윈도우 82개(시드 3개 합) 중 75개(91%)는 반복의 극점이 담기지 않은 윈도우였다. "
+                     "영상 앞에서 5~8초 서 있거나 정면에서 45° 로 방향을 바꾸는 구간이다. 전체로는 448개 중 54개(12%: squat_ok 28, lunge_ok 22, squat_half 4)가 그런 윈도우이고 "
+                     "E9 의 정확도는 극점이 담긴 윈도우 94.8%, 담기지 않은 윈도우 40.1% 였다. 영상의 라벨이 운동을 하지 않는 구간에도 그대로 붙어 있었다",
+        "change": "채점 대상을 반복의 극점이 담긴 윈도우로 한정 (모델과 학습은 E9 그대로). 극점 = 그 클래스의 라벨 기준 측정값이 "
+                  "영상 전체 움직임 폭의 30% 이상 솟은 봉우리 (har/reps.py)",
+        "interpretation": "같은 모델인데 88.2 → 94.8. squat_ok recall 0.73 → 0.97, lunge_ok 0.97 → 1.00. squat_ok 의 낮은 recall 은 깊게와 얕게를 헷갈린 것이 아니라 "
+                          "깊이를 알 수 없는 윈도우에 라벨이 붙어 있던 것이었다. 남은 오답은 lunge_half → lunge_ok (0.88), squat_half → squat_ok (0.89), 팔 벌려 뛰기끼리",
+    },
+    {
+        "exp": Exp("E12_rep_train", model="cnn1d_max", frame_step=3, stride=5, features="leg+arm", standardize=True,
+                   augment="mirror", class_weight=True, windows="rep"),
+        "diagnosis": "[평가 이후, 12/20] 채점에서 뺀 그 54개 윈도우가 학습에는 그대로 들어가 있다. 서 있는 자세(무릎 굽힘 30~40°)가 squat_ok, lunge_ok 라벨로 학습되므로 "
+                     "모델이 얕은 굽힘을 깊게로 예측하는 쪽으로 기운다 (남은 오답이 lunge_half → lunge_ok, squat_half → squat_ok 방향)",
+        "change": "학습에서도 반복의 극점이 담기지 않은 윈도우를 뺀다 (E11 과 같은 윈도우로 채점)",
+        "interpretation": "94.8 → 96.6 (편차 0.9~1.3 보다 조금 큰 차이), macro-F1 94.2 → 96.5. lunge_half 0.88 → 0.95, squat_half 0.89 → 0.97, squat_ok 0.99, lunge_ok 는 1.00 → 0.96. "
+                          "서 있는 자세에 깊게 라벨이 붙은 윈도우가 빠지자 얕게를 깊게로 틀리는 일이 줄었다. 최종 모델 final_v3. "
+                          "남은 한계: 반복이 담기지 않은 구간(운동 전, 방향을 바꾸는 사이)에서는 모델이 여전히 여섯 클래스 중 하나를 출력한다. '동작 없음' 판정은 만들지 못했다",
+    },
 ]
