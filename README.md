@@ -21,9 +21,31 @@
 클래스는 `data/raw_keypoints/` 아래의 폴더 이름에서 읽는다.
 이 레포에는 원본 영상이 없고 키포인트 파일만 있다. 아래 명령은 키포인트에서 시작해 같은 결과를 다시 만든다.
 
+## 바로 실행
+
+레포를 내려받아 설치하면 영상 없이 아래 명령이 그대로 실행된다 (Python 3.10).
+
+```bash
+git clone https://github.com/seonizz/AIML_final.git
+cd AIML_final
+pip install -r requirements.txt
+
+# 1) 올려 둔 최종 모델을 테스트 영상 7개로 평가 (학습 없이 바로. 윈도우 정확도 0.990, 영상 정확도 1.000 이 나온다)
+python scripts/p4_evaluate.py --ckpt checkpoints/final_v3.pth
+
+# 2) 데모 화면 만들기 (키포인트만으로 뼈대와 예측을 그린 영상이 results/demo/ 에 저장된다)
+python scripts/p5_demo_overlay.py --keypoints data/test_keypoints/squat_ok/s1_mix_d1_01.npz --ckpt checkpoints/final_v3.pth
+
+# 3) 키포인트에서 처음부터 다시: 후처리 → 분할 → 베이스라인 학습 → 테스트 (p1_2 → p2 → p3 → p4)
+python scripts/run_baseline.py
+```
+
+위 명령은 push 할 때마다 Windows 와 Linux 의 새 환경에서 자동으로 실행해 확인한다:
+[![README 명령 실행 확인](https://github.com/seonizz/AIML_final/actions/workflows/readme-check.yml/badge.svg)](https://github.com/seonizz/AIML_final/actions/workflows/readme-check.yml)
+
 ## 1. 환경과 설치
 
-Python 3.10
+Python 3.10 (예: `conda create -n aiml python=3.10` 뒤 `conda activate aiml`)
 
 ```bash
 pip install -r requirements.txt
