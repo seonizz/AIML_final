@@ -71,6 +71,7 @@ python scripts/p5_demo_overlay.py --keypoints data/test_keypoints/<클래스>/<�
 
 # 원본 영상이 있을 때: 영상 위에 표시
 python scripts/p5_demo_overlay.py --video <영상 경로>
+python scripts/p5_demo_overlay.py --video <영상 경로> --mosaic-face   # 얼굴을 모자이크로 가린다 (제출한 데모 영상에 사용)
 ```
 
 결과 영상은 `results/demo/` 에 저장된다. 모델을 바꾸려면 `--ckpt checkpoints/<이름>.pth` 를 붙인다.
